@@ -27,6 +27,9 @@ var SETTINGS = {
   TIMEZONE: 'Asia/Taipei'
 };
 
+/* 需要保留「日期 + 時間」的欄位 */
+var DATETIME_COLUMNS = ['createdAt', 'improvedAt', 'acceptedAt'];
+
 var COLUMNS = [
   'reportId', 'formNumber', 'project', 'category', 'categoryGroup', 'vendor',
   'location', 'description', 'severity', 'owner', 'dueDate', 'status',
@@ -161,12 +164,28 @@ function readAllRows() {
     var record = { rowNumber: index + 2 };
 
     COLUMNS.forEach(function (key, columnIndex) {
-      var value = row[columnIndex];
-      record[key] = value instanceof Date ? formatDate(value) : String(value == null ? '' : value);
+      record[key] = formatCell(key, row[columnIndex]);
     });
 
     return record;
   });
+}
+
+/* 一律以純文字寫入，避免 Google Sheets 把「2026-12-08 05:04」或位置「3-5」
+ * 自動轉成日期型別，造成讀回時時間遺失或內容被竄改。 */
+function writeRow(sheet, rowNumber, values) {
+  sheet.getRange(rowNumber, 1, 1, COLUMNS.length)
+    .setNumberFormat('@')
+    .setValues([values.map(function (value) { return value == null ? '' : String(value); })]);
+}
+
+/* 舊資料若已被轉成日期型別，依欄位還原成正確字串 */
+function formatCell(key, value) {
+  if (!(value instanceof Date)) return String(value == null ? '' : value);
+
+  var pattern = DATETIME_COLUMNS.indexOf(key) >= 0 ? 'yyyy-MM-dd HH:mm' : 'yyyy-MM-dd';
+
+  return Utilities.formatDate(value, SETTINGS.TIMEZONE, pattern);
 }
 
 function findRecord(reportId) {
@@ -188,7 +207,10 @@ function updateRecord(record, changes) {
     var columnIndex = COLUMNS.indexOf(key);
     if (columnIndex < 0) return;
 
-    sheet.getRange(record.rowNumber, columnIndex + 1).setValue(changes[key]);
+    sheet.getRange(record.rowNumber, columnIndex + 1)
+      .setNumberFormat('@')
+      .setValue(String(changes[key] == null ? '' : changes[key]));
+
     record[key] = changes[key];
   });
 
@@ -292,7 +314,9 @@ function createReport(data) {
     acceptancePdfUrl: ''
   };
 
-  getSheet().appendRow(COLUMNS.map(function (key) { return record[key] || ''; }));
+  var sheet = getSheet();
+
+  writeRow(sheet, sheet.getLastRow() + 1, COLUMNS.map(function (key) { return record[key] || ''; }));
 
   return { reportId: reportId, formNumber: formNumber };
 }
