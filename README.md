@@ -79,6 +79,8 @@ PDF 由瀏覽器端產生（內建 `html2canvas` + `jsPDF`，已放在 `assets/v
 
 ### 步驟 B：建立 Google Apps Script 後端（要多人共用才需要）
 
+> 📄 圖文逐步版（可列印、可勾選進度）：[`docs/apps-script-deploy.html`](docs/apps-script-deploy.html)　線上開啟：<https://shiroe791225.github.io/Work/docs/apps-script-deploy.html>
+
 1. 開 <https://script.google.com> → **新增專案**。
 2. 刪除預設的 `Code.gs` 內容，貼上本專案 `apps-script/Code.gs` 全部內容 → 儲存。
 3. 函式選單選 `setup` → **執行** → 依提示授權（會要求 Drive / Sheets 權限）。

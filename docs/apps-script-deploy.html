@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>現場回報系統 － Google Apps Script 後端部署指南</title>
+<style>
+:root{
+  --brand:#0f766e; --brand-dark:#115e59; --ink:#1f2937; --soft:#64748b;
+  --line:#e2e8f0; --bg:#f1f5f9; --warn:#c2410c; --warnbg:#fff7ed;
+  --okbg:#dcfce7; --okink:#14532d; --code:#f8fafc;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;padding:0;color:var(--ink);background:var(--bg);line-height:1.75;
+  font-family:-apple-system,"Segoe UI",Roboto,"Noto Sans TC","Microsoft JhengHei",Arial,sans-serif;
+}
+header{padding:30px 20px;color:#fff;background:linear-gradient(135deg,var(--brand),var(--brand-dark))}
+header div{max-width:860px;margin:0 auto}
+header h1{margin:0 0 8px;font-size:25px;letter-spacing:1px}
+header p{margin:0;font-size:15px;opacity:.92}
+main{max-width:860px;margin:0 auto;padding:22px 20px 60px}
+
+.progress{
+  position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;
+  margin-bottom:20px;padding:12px 16px;background:#fff;border-radius:12px;
+  box-shadow:0 2px 10px rgba(0,0,0,.08);font-weight:bold;font-size:14px;
+}
+.bar{flex:1;height:9px;background:var(--line);border-radius:999px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--brand);transition:width .25s}
+.progress button{
+  padding:6px 12px;color:var(--ink);background:#e2e8f0;border:0;border-radius:8px;
+  font:inherit;font-size:13px;font-weight:bold;cursor:pointer;
+}
+
+section{margin-bottom:18px;padding:22px;background:#fff;border-radius:14px;box-shadow:0 2px 12px rgba(0,0,0,.07)}
+section>h2{margin:0 0 14px;padding-bottom:10px;border-bottom:2px solid var(--line);font-size:19px}
+.step>h2 .n{
+  display:inline-grid;place-items:center;width:30px;height:30px;margin-right:9px;
+  color:#fff;background:var(--brand);border-radius:50%;font-size:15px;vertical-align:-6px;
+}
+h3{margin:18px 0 8px;font-size:16px}
+p{margin:9px 0}
+ol,ul{margin:9px 0;padding-left:24px}
+li{margin:7px 0}
+small{color:var(--soft)}
+
+table{width:100%;border-collapse:collapse;margin:12px 0;font-size:15px}
+th,td{padding:9px 11px;border:1px solid var(--line);text-align:left;vertical-align:top}
+th{background:#f8fafc;font-weight:bold;white-space:nowrap}
+td code,p code,li code{padding:2px 6px;background:var(--code);border:1px solid var(--line);border-radius:5px;font-size:14px;word-break:break-all}
+
+pre{
+  margin:12px 0;padding:13px 15px;background:#0f172a;color:#e2e8f0;border-radius:10px;
+  overflow-x:auto;font-size:14px;line-height:1.6;
+}
+pre code{background:none;border:0;color:inherit;padding:0}
+
+.callout{margin:14px 0;padding:13px 16px;border-left:5px solid var(--brand);border-radius:0 10px 10px 0;background:#f0fdfa}
+.callout.warn{border-left-color:var(--warn);background:var(--warnbg)}
+.callout.ok{border-left-color:#16a34a;background:var(--okbg);color:var(--okink)}
+.callout b{display:block;margin-bottom:4px}
+.callout p:first-of-type{margin-top:0}
+.callout p:last-child{margin-bottom:0}
+
+.check{display:flex;gap:11px;align-items:flex-start;margin-top:16px;padding:12px 14px;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:10px}
+.check input{width:21px;height:21px;margin:2px 0 0;flex:none;accent-color:var(--brand);cursor:pointer}
+.check label{font-weight:bold;cursor:pointer}
+.check.done{background:var(--okbg);border-color:#86efac}
+
+.pill{display:inline-block;padding:2px 9px;border-radius:999px;background:#e2e8f0;font-size:13px;font-weight:bold}
+.pill.must{color:#7f1d1d;background:#fee2e2}
+
+footer{max-width:860px;margin:0 auto;padding:0 20px 50px;color:var(--soft);font-size:13px}
+a{color:var(--brand);font-weight:bold;word-break:break-all}
+
+@media print{
+  body{background:#fff}
+  header{background:#0f766e !important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .progress{display:none}
+  section{box-shadow:none;border:1px solid #cbd5e1;page-break-inside:avoid}
+  pre{background:#f1f5f9;color:#111;border:1px solid #cbd5e1}
+}
+@media (max-width:620px){
+  header h1{font-size:21px}
+  section{padding:16px}
+  th,td{padding:7px 8px;font-size:14px}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>現場回報系統 － 後端部署指南</h1>
+    <p>永青前鎮亞灣智慧公宅第一期　|　Google Apps Script（Sheets + Drive）　|　全程約 5 分鐘</p>
+  </div>
+</header>
+
+<main>
+
+<div class="progress">
+  <span id="progressText">進度 0 / 5</span>
+  <span class="bar"><i id="progressBar"></i></span>
+  <button type="button" id="resetButton">重設</button>
+</div>
+
+<!-- 事前提醒 -->
+<section>
+  <h2>開始前請先確認</h2>
+  <table>
+    <tr><th>項目</th><th>說明</th></tr>
+    <tr>
+      <td>使用帳號</td>
+      <td>請用<strong>公司／專案要長期使用的 Google 帳號</strong>登入。資料會建立在這個帳號的雲端硬碟底下，日後換帳號必須重做一次。</td>
+    </tr>
+    <tr>
+      <td>現有資料</td>
+      <td>示範模式存在手機裡的回報<strong>不會自動轉移</strong>。正式資料請等雲端模式開通後再輸入。</td>
+    </tr>
+    <tr>
+      <td>存取權限</td>
+      <td>下面會把權限設為「任何人」，代表<strong>拿到網址的人都能回報與查看清單</strong>（免登入的必要條件）。請勿在回報內容填寫個資。</td>
+    </tr>
+  </table>
+</section>
+
+<!-- 步驟 1 -->
+<section class="step">
+  <h2><span class="n">1</span>複製後端程式碼</h2>
+  <p>開啟下列網址，按右上角的<strong>複製鍵（Copy raw file）</strong>，把整份程式碼複製起來：</p>
+  <pre><code>https://github.com/shiroe791225/Work/blob/claude/sweet-keller-4jilmv/apps-script/Code.gs</code></pre>
+  <p><small>若複製鍵找不到，可改開 <a href="https://raw.githubusercontent.com/shiroe791225/Work/claude/sweet-keller-4jilmv/apps-script/Code.gs">raw 純文字版本</a>，全選後複製。</small></p>
+  <div class="check"><input type="checkbox" id="s1"><label for="s1">已複製 Code.gs 全部內容</label></div>
+</section>
+
+<!-- 步驟 2 -->
+<section class="step">
+  <h2><span class="n">2</span>建立 Apps Script 專案</h2>
+  <ol>
+    <li>開啟 <a href="https://script.google.com">https://script.google.com</a></li>
+    <li>左上角按「<strong>新增專案</strong>」</li>
+    <li>畫面中間的預設程式碼 <code>function myFunction() {}</code> → <strong>全選刪除</strong></li>
+    <li><strong>貼上</strong>步驟 1 複製的內容</li>
+    <li>左上「未命名的專案」點一下 → 改名為 <code>亞灣一期現場回報</code></li>
+    <li>按<strong>儲存</strong>（磁片圖示，或 Ctrl+S / ⌘+S）</li>
+  </ol>
+  <div class="check"><input type="checkbox" id="s2"><label for="s2">程式碼已貼上並儲存</label></div>
+</section>
+
+<!-- 步驟 3 -->
+<section class="step">
+  <h2><span class="n">3</span>執行 setup() 並授權</h2>
+  <div class="callout warn">
+    <b>⚠ 最容易卡住的一步</b>
+    <p>第 5 小項會出現紅色警告畫面，那是<strong>正常現象</strong>（因為程式是你自己寫的，未經 Google 商店驗證），不是中毒也不是做錯。</p>
+  </div>
+  <ol>
+    <li>上方工具列的<strong>函式下拉選單</strong>（預設顯示 <code>doGet</code>）→ 改選 <code>setup</code></li>
+    <li>按 <strong>▶ 執行</strong></li>
+    <li>跳出「需要授權」→ 按「<strong>審查權限</strong>」</li>
+    <li>選擇你的 Google 帳號</li>
+    <li>出現「Google 尚未驗證這個應用程式」→ 按左下角「<strong>進階</strong>」→ 再按「<strong>前往「亞灣一期現場回報」（不安全）</strong>」</li>
+    <li>權限清單 → 按「<strong>允許</strong>」</li>
+    <li>下方「執行記錄」出現 <code>設定完成</code> 即成功</li>
+  </ol>
+  <div class="callout ok">
+    <b>✅ 成功的徵兆</b>
+    <p>你的 Google 雲端硬碟會自動出現「<strong>現場回報系統</strong>」資料夾，內含試算表 <code>現場回報資料</code> 與 <code>photos</code>、<code>reports</code> 兩個子資料夾。執行記錄裡有連結可直接點開確認。</p>
+  </div>
+  <div class="check"><input type="checkbox" id="s3"><label for="s3">setup() 執行成功，雲端硬碟已出現資料夾</label></div>
+</section>
+
+<!-- 步驟 4 -->
+<section class="step">
+  <h2><span class="n">4</span>部署為網頁應用程式</h2>
+  <div class="callout warn">
+    <b>⚠ 兩個下拉選單絕對不能選錯</b>
+    <p>選錯會導致前端顯示「後端沒有回傳有效 JSON」。</p>
+  </div>
+  <ol>
+    <li>右上角藍色按鈕「<strong>部署</strong>」→「<strong>新增部署作業</strong>」</li>
+    <li>左側「選取類型」旁的<strong>齒輪圖示</strong> → 選「<strong>網頁應用程式</strong>」</li>
+    <li>依下表填寫：</li>
+  </ol>
+  <table>
+    <tr><th>欄位</th><th>必須選擇</th></tr>
+    <tr><td>說明</td><td><code>v1</code></td></tr>
+    <tr><td>執行身分</td><td><span class="pill must">我（你的信箱）</span></td></tr>
+    <tr><td>具有存取權的使用者</td><td><span class="pill must">任何人</span>　<small>不是「任何擁有 Google 帳戶的使用者」</small></td></tr>
+  </table>
+  <ol start="4">
+    <li>按「<strong>部署</strong>」</li>
+    <li>複製「網頁應用程式」底下那串網址，結尾必須是 <code>/exec</code></li>
+  </ol>
+  <pre><code>https://script.google.com/macros/s/AKfycb................/exec</code></pre>
+  <div class="check"><input type="checkbox" id="s4"><label for="s4">已取得結尾為 /exec 的部署網址</label></div>
+</section>
+
+<!-- 步驟 5 -->
+<section class="step">
+  <h2><span class="n">5</span>把網址填進前端設定</h2>
+  <p>編輯 <code>assets/config.js</code>，把網址填入 <code>APPS_SCRIPT_URL</code>：</p>
+  <pre><code>APPS_SCRIPT_URL: "https://script.google.com/macros/s/AKfycb..../exec",</code></pre>
+  <p>commit + push 後，等 GitHub Pages 更新約 1～2 分鐘，開啟網站：</p>
+  <pre><code>https://shiroe791225.github.io/Work/</code></pre>
+  <p>標頭右上角由「本機示範模式」變成「<strong>雲端模式</strong>」即代表成功，此時所有人的回報都會寫進同一份 Google 試算表。</p>
+  <div class="callout">
+    <b>不想自己改檔案？</b>
+    <p>把 <code>/exec</code> 網址貼給 Claude，可代為修改、推送並實際連線測試。</p>
+  </div>
+  <div class="check"><input type="checkbox" id="s5"><label for="s5">網站已切換為雲端模式，實測回報成功</label></div>
+</section>
+
+<!-- 日後維護 -->
+<section>
+  <h2>日後維護：改完程式碼一定要重新部署</h2>
+  <div class="callout warn">
+    <b>⚠ 只按「儲存」不會生效</b>
+    <p>修改 <code>Code.gs</code> 之後，必須執行：</p>
+    <p><strong>部署 → 管理部署作業 → 鉛筆圖示（編輯）→ 版本選「新版本」→ 部署</strong></p>
+    <p>否則線上跑的仍是舊版程式碼。注意：<strong>不要</strong>按「新增部署作業」，那會產生另一組網址。</p>
+  </div>
+</section>
+
+<!-- 疑難排解 -->
+<section>
+  <h2>卡住時的對照表</h2>
+  <table>
+    <tr><th>症狀</th><th>原因與處理</th></tr>
+    <tr><td>後端沒有回傳有效 JSON</td><td>存取權限沒設成「任何人」。回步驟 4，用「管理部署作業 → 編輯」改正後選新版本部署。</td></tr>
+    <tr><td>無法連線至後端</td><td>網址貼錯，或貼到結尾 <code>/dev</code> 的版本。必須是 <code>/exec</code>。</td></tr>
+    <tr><td>找不到「進階」按鈕</td><td>把警告視窗往下捲動，或改用電腦版 Chrome 操作。</td></tr>
+    <tr><td>執行 setup 逾時</td><td>重按一次 ▶ 執行即可，不會重複建立檔案。</td></tr>
+    <tr><td>照片上傳失敗</td><td>多半是 Apps Script 每日配額用盡（免費帳號約 90 分鐘執行時間），隔日恢復。</td></tr>
+    <tr><td>標頭仍顯示「本機示範模式」</td><td>GitHub Pages 尚未更新完成，或 <code>config.js</code> 的網址有多餘空白／引號。強制重新整理（Ctrl+Shift+R）。</td></tr>
+  </table>
+</section>
+
+<!-- 檢查清單 -->
+<section>
+  <h2>上線前最終檢查</h2>
+  <ul>
+    <li>用<strong>兩支不同手機</strong>各建立一筆回報，確認都能在對方的「回報清單」看到</li>
+    <li>打開 Google 試算表，確認每筆回報都有一列資料，照片欄位有 Drive 連結</li>
+    <li>完整跑一次：新增回報 → 改善回報 → 驗收 → 下載兩份 PDF</li>
+    <li>把網站加到現場人員手機的<strong>主畫面</strong>（iPhone：分享 → 加入主畫面）</li>
+    <li>確認工地訊號不穩時，照片上傳失敗會出現紅色錯誤訊息（不會靜默遺失）</li>
+  </ul>
+</section>
+
+</main>
+
+<footer>
+  現場回報系統部署指南　|　永青前鎮亞灣智慧公宅第一期　|　文件產生日期：<span id="today"></span>
+</footer>
+
+<script>
+(function () {
+  var ids = ["s1", "s2", "s3", "s4", "s5"];
+  var KEY = "yawanDeployGuideProgress";
+  var state = {};
+
+  try { state = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { state = {}; }
+
+  function paint() {
+    var done = 0;
+
+    ids.forEach(function (id) {
+      var box = document.getElementById(id);
+      if (!box) return;
+      if (box.checked) done++;
+      box.closest(".check").classList.toggle("done", box.checked);
+    });
+
+    document.getElementById("progressText").textContent = "進度 " + done + " / " + ids.length;
+    document.getElementById("progressBar").style.width = (done / ids.length * 100) + "%";
+  }
+
+  ids.forEach(function (id) {
+    var box = document.getElementById(id);
+    if (!box) return;
+
+    box.checked = !!state[id];
+
+    box.addEventListener("change", function () {
+      state[id] = box.checked;
+      try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* 隱私模式 */ }
+      paint();
+    });
+  });
+
+  document.getElementById("resetButton").addEventListener("click", function () {
+    state = {};
+    try { localStorage.removeItem(KEY); } catch (e) { /* 忽略 */ }
+    ids.forEach(function (id) {
+      var box = document.getElementById(id);
+      if (box) box.checked = false;
+    });
+    paint();
+  });
+
+  var now = new Date();
+  document.getElementById("today").textContent =
+    now.getFullYear() + "-" +
+    String(now.getMonth() + 1).padStart(2, "0") + "-" +
+    String(now.getDate()).padStart(2, "0");
+
+  paint();
+})();
+</script>
+
+</body>
+</html>
