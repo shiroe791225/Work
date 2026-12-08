@@ -95,6 +95,29 @@ function setup() {
 
 function getProperties() { return PropertiesService.getScriptProperties(); }
 
+/**
+ * 一次性工具：把「現場回報系統」資料夾搬到指定的雲端硬碟資料夾底下。
+ *
+ * 用法：把下方 TARGET_FOLDER_ID 換成目標資料夾的 ID，
+ *       （資料夾網址 .../folders/XXXX 的 XXXX 就是 ID）
+ *       然後在函式選單選 moveSystemFolder 並執行一次即可。
+ *
+ * 注意：資料夾 ID 不會因為搬移而改變，所以搬完不需要重新部署，
+ *       也不需要修改前端的 APPS_SCRIPT_URL。
+ */
+function moveSystemFolder() {
+  var TARGET_FOLDER_ID = '1Mhadc1wYoEDvsQqSVGKppeAjpUHc1VUX';
+
+  var folder = getRootFolder();
+  var target = DriveApp.getFolderById(TARGET_FOLDER_ID);
+
+  folder.moveTo(target);
+
+  Logger.log('已將「' + folder.getName() + '」移至「' + target.getName() + '」');
+  Logger.log('資料夾網址：' + folder.getUrl());
+  Logger.log('資料夾 ID 未變更，系統無須任何調整。');
+}
+
 function getRootFolder() {
   var properties = getProperties();
   var id = properties.getProperty('ROOT_FOLDER_ID');
