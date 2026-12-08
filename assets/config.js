@@ -12,7 +12,7 @@ window.CONFIG = {
    * 留空字串 = 本機示範模式（資料存在這台裝置的瀏覽器，可先測流程）
    * 填入 https://script.google.com/macros/s/..../exec = 正式雲端模式
    */
-  APPS_SCRIPT_URL: "",
+  APPS_SCRIPT_URL: "https://script.google.com/macros/s/AKfycbzpadZlAawOIzw6Kh3AZfQGKHEaYDFGtoUQFyAXKnW3wuq_mk9fgsuNfjRjaTRbECixkw/exec",
 
   /* ---- 流程參數 ---- */
   DUE_DAYS: 7,              // 改善期限 = 開立日 + N 天
