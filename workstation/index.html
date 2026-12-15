@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>亞灣工作站</title>
+<meta name="claude:search" content="A work station hub page for a construction site office. The top row links out to the to-do board, the site progress report board and the deadline schedule sheet. Below, one ruled table with three columns: a status statistics table with progress counts, a numbered schedule of upcoming items with dates, and reference notes. Also called a dashboard, launcher, home page or command center.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#e7e4df,#171513);--ink:light-dark(#141414,#efebe6);--mute:light-dark(#5e5a55,#a8a199);
+--panel:light-dark(#ffffff,#211e1b);--line:light-dark(#cfcac3,#3a3530);--rule:light-dark(#141414,#efebe6);
+--brick:light-dark(#c8371e,#ff6a4d);--soft:light-dark(#f3f1ed,#2a2622);--ok:light-dark(#2f6b3a,#7fc98d);
+--font:"Schibsted Grotesk","Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--font);overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--brick);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(16px,3vw)}
+header{padding:26px 0 18px}
+.top{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:end;justify-content:space-between}
+h1{font-weight:800;font-size:clamp(34px,5.4vw,52px);line-height:1.05;margin:0;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+h1 button{font-size:14px;font-weight:500;border:0;background:none;color:var(--mute);text-decoration:underline;min-height:44px;padding:0 4px}
+.when{text-align:end;font-size:15px}
+.when b{display:block;font-size:22px;font-weight:700}
+#sync{font-size:13px;color:var(--mute)}
+.lead{margin:10px 0 0;font-size:17px;max-width:70ch}
+.lead strong{color:var(--brick)}
+/* launch strip */
+.launch{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px;padding-block:6px 22px}
+.tile{display:flex;flex-direction:column;gap:4px;background:var(--panel);border:1px solid var(--line);border-top:5px solid var(--rule);padding:14px 16px 12px;text-decoration:none;min-height:112px;position:relative}
+.tile:hover{border-top-color:var(--brick)}
+.tile .k{font-size:13px;color:var(--mute)}
+.tile .n{font-size:20px;font-weight:700;line-height:1.2}
+.tile .d{font-size:14px;color:var(--mute)}
+.tile .go{margin-top:auto;font-weight:700;font-size:14px;color:var(--brick)}
+.tile.own .x{position:absolute;top:6px;right:6px;border:0;background:none;color:var(--mute);min-width:36px;min-height:36px;font-size:14px}
+.tile.add{border-style:dashed;border-top-width:1px;align-items:center;justify-content:center;color:var(--mute);background:none;font-weight:600}
+/* station board */
+.board{background:var(--panel);border:1px solid var(--line);margin-bottom:28px}
+.grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.3fr) minmax(0,1fr)}
+.col{padding:0 18px 22px;border-left:1px solid var(--rule)}
+.col:first-child{border-left:0}
+.col>h2{font-size:22px;font-weight:700;margin:0 -18px 14px;padding:16px 18px 12px;border-bottom:2px solid var(--rule);display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.col>h2 small{font-size:13px;font-weight:500;color:var(--mute)}
+.addb{width:100%;min-height:44px;border:1px dashed var(--line);background:none;color:var(--mute);font-size:15px;margin-top:10px}
+.empty{color:var(--mute);font-size:14px;padding:14px 0}
+/* stats */
+.st{padding:10px 0 12px;border-bottom:1px solid var(--line)}
+.st .r1{display:flex;gap:10px;align-items:baseline;justify-content:space-between}
+.st .nm{border:0;background:none;padding:0;text-align:start;font-weight:600;font-size:16px;line-height:1.35}
+.st .v{font-weight:800;font-size:26px;line-height:1;white-space:nowrap}
+.st .v small{font-size:14px;font-weight:500;color:var(--mute)}
+.st .bar{height:8px;background:var(--soft);margin:8px 0 6px}
+.st .bar i{display:block;height:100%;background:var(--rule)}
+.st.full .bar i{background:var(--ok)}
+.st .r2{display:flex;gap:8px;align-items:center;justify-content:space-between;font-size:13px;color:var(--mute)}
+.st .r2 span{overflow-wrap:anywhere}
+.pm{display:flex;flex:none}
+.pm button{width:40px;height:36px;border:1px solid var(--line);background:var(--panel);font-size:18px;line-height:1}
+.pm button+button{border-left:0}
+.snap{font-size:12.5px;color:var(--mute);margin:10px 0 0}
+/* schedule */
+.views{display:flex;border:1px solid var(--line);margin-bottom:6px}
+.views button{flex:1;border:0;background:none;min-height:40px;font-size:14px;border-left:1px solid var(--line)}
+.views button:first-child{border-left:0}
+.views button[aria-pressed=true]{background:var(--rule);color:var(--panel)}
+ol.sc{list-style:none;margin:0;padding:0;counter-reset:n}
+.sc li{counter-increment:n;display:grid;grid-template-columns:28px 28px minmax(0,1fr);gap:4px 8px;padding:10px 0;border-bottom:1px solid var(--line);align-items:start}
+.sc li::before{content:counter(n) ".";font-weight:700;font-size:17px;padding-top:1px}
+.ck{width:26px;height:26px;border:2px solid var(--mute);background:none;border-radius:4px;padding:0;position:relative;margin-top:1px}
+.ck::after{content:"";position:absolute;inset:-9px}
+li.done .ck{background:var(--ok);border-color:var(--ok)}
+li.done .ck::before{content:"";position:absolute;left:7px;top:2px;width:7px;height:13px;border:solid #fff;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+.sc .tt{border:0;background:none;padding:0;text-align:start;font-weight:600;line-height:1.4;overflow-wrap:anywhere}
+li.done .tt{text-decoration:line-through;color:var(--mute)}
+.sc .mt{grid-column:3;display:flex;flex-wrap:wrap;gap:4px 10px;font-size:13px;color:var(--mute)}
+.due{font-weight:700;color:var(--ink)}
+.due.late{color:#fff;background:var(--brick);padding:0 6px}
+.due.today{color:var(--brick)}
+/* notes */
+.nt{padding:10px 0;border-bottom:1px solid var(--line)}
+.nt .tt{border:0;background:none;padding:0;text-align:start;font-weight:700;line-height:1.35;overflow-wrap:anywhere}
+.nt p{margin:4px 0 0;font-size:14.5px;white-space:pre-line;overflow-wrap:anywhere}
+.nt a{font-size:14px;color:var(--brick);font-weight:600;overflow-wrap:anywhere}
+.nt.pin{border-left:4px solid var(--brick);padding-left:10px}
+footer{display:flex;flex-wrap:wrap;gap:6px 18px;justify-content:space-between;align-items:center;font-size:13px;color:var(--mute);padding:0 0 32px}
+footer button{border:0;background:none;color:var(--ink);text-decoration:underline;min-height:44px;padding:0;font-size:14px}
+/* dialog */
+dialog{border:0;padding:0;width:min(520px,calc(100% - 24px));background:var(--panel);color:var(--ink);border-top:6px solid var(--rule);box-shadow:0 24px 60px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(20,18,16,.5)}
+form{padding:20px;display:grid;gap:12px}
+form h3{margin:0;font-size:24px;font-weight:800}
+label{display:grid;gap:4px;font-size:14px;font-weight:600}
+.f{min-height:44px;border:1px solid var(--line);background:var(--panel);padding:8px 10px;font-size:16px;font-weight:400;width:100%}
+textarea.f{min-height:84px;resize:vertical}
+.cb{display:flex;gap:10px;align-items:center;font-weight:500}
+.cb input{width:22px;height:22px;accent-color:var(--brick)}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.acts{display:flex;gap:10px;flex-wrap:wrap}
+.acts .sp{flex:1}
+.btn{min-height:44px;padding:0 16px;border:1px solid var(--line);background:var(--panel);font-weight:700}
+.btn.pri{background:var(--rule);color:var(--panel);border-color:var(--rule)}
+.btn.del{color:var(--brick);border-color:transparent}
+#err{color:var(--brick);font-size:14px;margin:0}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--rule);color:var(--panel);padding:6px 6px 6px 16px;display:none;gap:10px;align-items:center;z-index:9;max-width:calc(100% - 24px);font-size:15px}
+#toast button{border:0;background:none;color:inherit;font-weight:700;text-decoration:underline;min-height:40px;padding:0 10px}
+[hidden]{display:none!important}
+@media(max-width:900px){
+ .grid{grid-template-columns:minmax(0,1fr)}
+ .col{border-left:0;border-top:2px solid var(--rule)}
+ .col:first-child{border-top:0}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="wrap">
+ <div class="top">
+  <h1><span id="stName">亞灣工作站</span><button id="renameBtn" type="button">改名稱</button></h1>
+  <div class="when"><b id="today"></b><span id="sync">本機模式</span></div>
+ </div>
+ <p class="lead" id="lead">正在載入工作站資料…</p>
+</header>
+
+<nav class="wrap launch" id="launch" aria-label="系統入口"></nav>
+
+<main class="wrap">
+ <div class="board">
+  <div class="grid">
+   <section class="col" aria-labelledby="h-st">
+    <h2 id="h-st">現況統計表 <small id="stSum"></small></h2>
+    <div id="stats"></div>
+    <button class="addb" data-add="stats" type="button">＋ 新增統計項目</button>
+    <p class="snap">點項目名稱可編輯；用 − ＋ 直接更新完成量。</p>
+   </section>
+   <section class="col" aria-labelledby="h-sc">
+    <h2 id="h-sc">事項排程 <small id="scSum"></small></h2>
+    <div class="views" id="views" role="group" aria-label="排程範圍">
+     <button data-v="open" aria-pressed="true" type="button">未完成</button>
+     <button data-v="week" type="button">7 天內</button>
+     <button data-v="all" type="button">全部</button>
+    </div>
+    <ol class="sc" id="sched"></ol>
+    <button class="addb" data-add="sched" type="button">＋ 新增排程事項</button>
+   </section>
+   <section class="col" aria-labelledby="h-nt">
+    <h2 id="h-nt">參考備註 <small id="ntSum"></small></h2>
+    <div id="notes"></div>
+    <button class="addb" data-add="notes" type="button">＋ 新增備註</button>
+   </section>
+  </div>
+ </div>
+</main>
+
+<footer class="wrap">
+ <span>資料存在這個工作站本身；上方三個入口開啟原系統頁面。</span>
+ <span><button id="copyBtn" type="button">複製 JSON 備份</button></span>
+</footer>
+
+<dialog id="dlg">
+ <form id="frm">
+  <h3 id="dlgT"></h3>
+  <div id="fields" style="display:grid;gap:12px"></div>
+  <p id="err" hidden></p>
+  <div class="acts">
+   <button class="btn del" id="delBtn" type="button">刪除</button>
+   <span class="sp"></span>
+   <button class="btn" id="cancelBtn" type="button">取消</button>
+   <button class="btn pri" type="submit">儲存</button>
+  </div>
+ </form>
+</dialog>
+<div id="toast" role="status"><span id="toastT"></span><button id="toastU" type="button">復原</button></div>
+
+<script>
+{
+const SYSTEMS=[
+ {k:'待辦事項',n:'待辦看板',d:'待辦、到期提醒、重複工作',u:'https://claude.ai/artifact/4Y2XLz1wDKBREGNXAQW8sg'},
+ {k:'現場回報',n:'亞灣施工進度板',d:'自主查驗、工序勾選、基座進度',u:'https://claude.ai/artifact/4Vz7YWmRAhZQnZVCGdiAkw'},
+ {k:'工作排程',n:'工作期限總表與行事曆',d:'期限總表、行事曆排程',u:'https://claude.ai/artifact/ANXW7idgeEs4vznC5FLmMW'}
+];
+const KINDS={
+ stats:{t:'統計項目',f:[['name','項目名稱','text',1],['done','已完成','number'],['total','總數','number'],['unit','單位','text'],['memo','說明 / 資料來源','text']]},
+ sched:{t:'排程事項',f:[['title','事項','text',1],['date','日期','date'],['who','負責 / 地點','text'],['memo','備註','textarea'],['done','已完成','check']]},
+ notes:{t:'備註',f:[['title','標題','text',1],['body','內容','textarea'],['url','參考連結（https://）','url'],['pin','置頂','check']]},
+ links:{t:'入口連結',f:[['name','名稱','text',1],['url','網址（https://）','url',1],['desc','說明','text']]}
+};
+const LS='workstation.v1';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const okUrl=u=>/^https:\/\/[^\s"'<>]+$/i.test(String(u||''));
+const pad=n=>String(n).padStart(2,'0');
+const fmt=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const parse=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const today=()=>fmt(new Date());
+const diff=(a,b)=>Math.round((parse(a)-parse(b))/864e5);
+const WD='日一二三四五六';
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const num=v=>{const n=Number(v);return isFinite(n)&&n>=0?Math.round(n*100)/100:0};
+
+let S={stats:[],sched:[],notes:[],links:[],cfg:{title:'亞灣工作站'}};
+let view='open',db=null,mode='local',editing=null,lastDel=null;
+
+try{const v=JSON.parse(localStorage.getItem(LS)||'null');if(v&&typeof v==='object')for(const k of Object.keys(S))if(v[k])S[k]=v[k]}catch(e){}
+try{view=localStorage.getItem(LS+'.view')||view}catch(e){}
+const saveLocal=()=>{try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}};
+
+// ---- persistence: one doc per item, one write at a time per doc ----
+const q={};
+function put(kind,item){
+ saveLocal();if(mode!=='db')return;
+ const body=JSON.parse(JSON.stringify(item));delete body.id;
+ const path=kind==='cfg'?'cfg/main':kind+'/'+item.id;
+ q[path]=(q[path]||Promise.resolve()).then(()=>db.doc(path).set(body)).catch(werr);
+}
+function drop(kind,id){
+ saveLocal();if(mode!=='db')return;
+ const path=kind+'/'+id;
+ q[path]=(q[path]||Promise.resolve()).then(()=>db.doc(path).delete()).catch(werr);
+}
+function werr(e){setSync(e&&e.code==='quota_exceeded'?'雲端空間已滿':'雲端儲存失敗，變更暫存於本機')}
+function setSync(s){$('#sync').textContent=s}
+
+// ---- render ----
+function dueInfo(d,done){
+ if(!d)return null;const n=diff(d,today());const md=d.slice(5).replace('-','/')+'（'+WD[parse(d).getDay()]+'）';
+ if(done)return{c:'',s:md};
+ if(n<0)return{c:'late',s:md+' 逾期 '+(-n)+' 天'};
+ if(n===0)return{c:'today',s:md+' 今天'};
+ if(n===1)return{c:'',s:md+' 明天'};
+ return{c:'',s:md+(n<=14?' · '+n+' 天後':'')};
+}
+function sortSched(a,b){
+ if(!!a.done!==!!b.done)return a.done?1:-1;
+ const x=a.date||'9999',y=b.date||'9999';
+ if(x!==y)return x<y?-1:1;
+ return (a.created||0)-(b.created||0);
+}
+function render(){
+ const td=today(),d=new Date();
+ $('#today').textContent=td.replace(/-/g,'/')+'（'+WD[d.getDay()]+'）';
+ const title=(S.cfg&&S.cfg.title)||'亞灣工作站';
+ $('#stName').textContent=title;document.title=title;
+
+ // launch strip
+ $('#launch').innerHTML=SYSTEMS.map(s=>`<a class="tile" href="${s.u}" target="_blank" rel="noopener"><span class="k">${s.k}</span><span class="n">${s.n}</span><span class="d">${s.d}</span><span class="go">開啟 →</span></a>`).join('')
+  +S.links.slice().sort((a,b)=>(a.created||0)-(b.created||0)).map(l=>`<div class="tile own">${okUrl(l.url)?`<a href="${esc(l.url)}" target="_blank" rel="noopener" style="text-decoration:none;display:flex;flex-direction:column;gap:4px;flex:1"><span class="k">自訂入口</span><span class="n">${esc(l.name)}</span><span class="d">${esc(l.desc||'')}</span><span class="go">開啟 →</span></a>`:`<span class="n">${esc(l.name)}</span><span class="d">網址無效</span>`}<button class="x" data-ed="links" data-id="${esc(l.id)}" type="button" aria-label="編輯 ${esc(l.name)}">編輯</button></div>`).join('')
+  +`<button class="tile add" data-add="links" type="button">＋ 加入其他網頁入口</button>`;
+
+ // stats
+ const st=S.stats.slice().sort((a,b)=>(a.created||0)-(b.created||0));
+ $('#stats').innerHTML=st.length?st.map(x=>{
+  const t=num(x.total),dn=num(x.done),p=t?Math.min(100,Math.round(dn/t*100)):0;
+  return `<div class="st ${t&&dn>=t?'full':''}" data-id="${esc(x.id)}">
+   <div class="r1"><button class="nm" data-ed="stats" data-id="${esc(x.id)}" type="button">${esc(x.name)}</button><span class="v">${dn}<small> / ${t||'—'} ${esc(x.unit||'')}</small></span></div>
+   <div class="bar"><i style="width:${p}%"></i></div>
+   <div class="r2"><span>${t?p+'%':'未設總數'}${x.memo?' · '+esc(x.memo):''}</span><span class="pm"><button data-pm="-1" data-id="${esc(x.id)}" type="button" aria-label="${esc(x.name)} 減一">−</button><button data-pm="1" data-id="${esc(x.id)}" type="button" aria-label="${esc(x.name)} 加一">＋</button></span></div>
+  </div>`}).join(''):'<p class="empty">尚無統計項目。例如：腳踏車基座 0 / 14 座、透水混凝土工序 2 / 7。</p>';
+ const fulls=st.filter(x=>num(x.total)&&num(x.done)>=num(x.total)).length;
+ $('#stSum').textContent=st.length?`${fulls} / ${st.length} 項完成`:'';
+
+ // schedule
+ for(const b of $('#views').children)b.setAttribute('aria-pressed',b.dataset.v===view);
+ const all=S.sched.slice().sort(sortSched);
+ const shown=all.filter(x=>view==='all'?true:view==='open'?!x.done:(!x.done&&x.date&&diff(x.date,td)<=7));
+ $('#sched').innerHTML=shown.length?shown.map(x=>{const di=dueInfo(x.date,x.done);return `<li class="${x.done?'done':''}">
+   <button class="ck" data-ck="${esc(x.id)}" type="button" aria-label="${x.done?'標為未完成':'標為完成'}：${esc(x.title)}"></button>
+   <button class="tt" data-ed="sched" data-id="${esc(x.id)}" type="button">${esc(x.title)}</button>
+   ${(di||x.who||x.memo)?`<div class="mt">${di?`<span class="due ${di.c}">${esc(di.s)}</span>`:''}${x.who?`<span>${esc(x.who)}</span>`:''}${x.memo?`<span>${esc(x.memo)}</span>`:''}</div>`:''}
+  </li>`}).join(''):`<li style="display:block" class="empty">${S.sched.length?'這個範圍沒有事項':'尚無排程。新增第一件事項，日期到了會標示今天或逾期。'}</li>`;
+ const open=all.filter(x=>!x.done),late=open.filter(x=>x.date&&x.date<td).length,dueT=open.filter(x=>x.date===td).length;
+ $('#scSum').textContent=S.sched.length?`未完成 ${open.length}${late?` · 逾期 ${late}`:''}`:'';
+
+ // notes
+ const nt=S.notes.slice().sort((a,b)=>(!!b.pin-!!a.pin)||((b.updated||0)-(a.updated||0)));
+ $('#notes').innerHTML=nt.length?nt.map(x=>`<div class="nt ${x.pin?'pin':''}"><button class="tt" data-ed="notes" data-id="${esc(x.id)}" type="button">${esc(x.title)}</button>${x.body?`<p>${esc(x.body)}</p>`:''}${okUrl(x.url)?`<a href="${esc(x.url)}" target="_blank" rel="noopener">參考連結 →</a>`:''}</div>`).join(''):'<p class="empty">尚無備註。可記規範條文、聯絡窗口、會議結論或圖說版次。</p>';
+ $('#ntSum').textContent=nt.length?nt.length+' 則':'';
+
+ // lead line
+ const lowest=st.filter(x=>num(x.total)&&num(x.done)<num(x.total)).sort((a,b)=>num(a.done)/num(a.total)-num(b.done)/num(b.total))[0];
+ const parts=[];
+ if(late)parts.push(`<strong>${late} 件排程已逾期</strong>`);
+ if(dueT)parts.push(`今天有 ${dueT} 件事項`);
+ if(!late&&!dueT&&open.length)parts.push(`未完成排程 ${open.length} 件，今天無到期`);
+ if(lowest)parts.push(`進度最落後：${esc(lowest.name)}（${num(lowest.done)} / ${num(lowest.total)}）`);
+ $('#lead').innerHTML=parts.length?parts.join('；')+'。':'從上方入口進入各系統，或在下方記錄現況、排程與備註。';
+}
+
+// ---- dialog ----
+const dlg=$('#dlg');
+function openDlg(kind,item){
+ editing={kind,item:item||null};
+ const K=kind==='cfg'?{t:'工作站名稱',f:[['title','名稱','text',1]]}:KINDS[kind];
+ $('#dlgT').textContent=(item?'編輯':'新增')+K.t;
+ if(kind==='cfg')$('#dlgT').textContent='修改工作站名稱';
+ const v=item||(kind==='cfg'?S.cfg:{});
+ $('#fields').innerHTML=K.f.map(([k,l,t,req])=>{
+  const val=v[k]??(kind==='sched'&&k==='date'&&!item?today():'');
+  if(t==='check')return `<label class="cb"><input type="checkbox" id="f_${k}" ${val?'checked':''}> ${l}</label>`;
+  if(t==='textarea')return `<label>${l}<textarea class="f" id="f_${k}" maxlength="2000">${esc(val)}</textarea></label>`;
+  return `<label>${l}<input class="f" id="f_${k}" type="${t==='number'?'number':t==='date'?'date':t==='url'?'url':'text'}" ${t==='number'?'min="0" step="any" inputmode="decimal"':''} ${req?'required':''} maxlength="300" value="${esc(val)}" autocomplete="off"></label>`;
+ }).join('');
+ $('#delBtn').hidden=!item||kind==='cfg';$('#err').hidden=true;
+ dlg.showModal();const first=$('#fields .f');if(first)first.focus();
+}
+$('#frm').addEventListener('submit',e=>{
+ e.preventDefault();if(!editing)return;
+ const {kind,item}=editing;
+ const K=kind==='cfg'?{f:[['title','名稱','text',1]]}:KINDS[kind];
+ const o={};
+ for(const[k,,t]of K.f){const el=$('#f_'+k);o[k]=t==='check'?el.checked:t==='number'?num(el.value):el.value.trim()}
+ for(const[k,,t]of K.f)if(t==='url'&&o[k]&&!okUrl(o[k])){$('#err').textContent='網址需以 https:// 開頭';$('#err').hidden=false;return}
+ dlg.close();
+ if(kind==='cfg'){S.cfg={...S.cfg,title:o.title||'亞灣工作站'};put('cfg',S.cfg);render();return}
+ const now=Date.now();
+ const n=item?{...item,...o,updated:now}:{id:uid(),created:now,updated:now,...o};
+ const list=S[kind];const i=list.findIndex(x=>x.id===n.id);
+ if(i<0)list.push(n);else list[i]=n;
+ put(kind,n);render();
+});
+$('#cancelBtn').addEventListener('click',()=>dlg.close());
+$('#delBtn').addEventListener('click',()=>{
+ const {kind,item}=editing||{};if(!item)return;dlg.close();
+ S[kind]=S[kind].filter(x=>x.id!==item.id);drop(kind,item.id);lastDel={kind,item};render();toast('已刪除「'+(item.name||item.title)+'」',true);
+});
+
+// ---- toast ----
+let tt;
+function toast(s,undo){$('#toastT').textContent=s;$('#toastU').hidden=!undo;const el=$('#toast');el.style.display='flex';clearTimeout(tt);tt=setTimeout(()=>el.style.display='none',5000)}
+$('#toastU').addEventListener('click',()=>{$('#toast').style.display='none';if(!lastDel)return;const{kind,item}=lastDel;lastDel=null;S[kind].push(item);put(kind,item);render()});
+
+// ---- events ----
+document.addEventListener('click',e=>{
+ const a=e.target.closest('[data-add]');if(a)return openDlg(a.dataset.add);
+ const ed=e.target.closest('[data-ed]');if(ed){const it=S[ed.dataset.ed].find(x=>x.id===ed.dataset.id);if(it)openDlg(ed.dataset.ed,it);return}
+ const pm=e.target.closest('[data-pm]');if(pm){const it=S.stats.find(x=>x.id===pm.dataset.id);if(!it)return;const t=num(it.total);let v=num(it.done)+Number(pm.dataset.pm);v=Math.max(0,t?Math.min(t,v):v);if(v===num(it.done))return;const n={...it,done:v,updated:Date.now()};S.stats=S.stats.map(x=>x.id===n.id?n:x);put('stats',n);render();document.querySelector(`[data-pm="${pm.dataset.pm}"][data-id="${CSS.escape(n.id)}"]`)?.focus();return}
+ const ck=e.target.closest('[data-ck]');if(ck){const it=S.sched.find(x=>x.id===ck.dataset.ck);if(!it)return;const n={...it,done:!it.done,updated:Date.now()};S.sched=S.sched.map(x=>x.id===n.id?n:x);put('sched',n);render();if(n.done)toast('已完成「'+n.title+'」',false);return}
+});
+$('#views').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;view=b.dataset.v;try{localStorage.setItem(LS+'.view',view)}catch(_){}render()});
+$('#renameBtn').addEventListener('click',()=>openDlg('cfg',S.cfg));
+$('#copyBtn').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(JSON.stringify(S,null,1));toast('已複製 JSON 備份',false)}catch(_){toast('無法存取剪貼簿',false)}});
+
+render();
+setInterval(()=>{if(!dlg.open)render()},60000);
+
+// ---- cloud sync ----
+if(window.claude&&window.claude.use){
+ setSync('連線雲端中…');
+ const timer=setTimeout(()=>{if(mode!=='db')setSync('雲端暫時無法連線，目前存於本機')},10000);
+ window.claude.use('db').then(d=>{
+  if(!d){clearTimeout(timer);setSync('本機模式（存於此瀏覽器）');return}
+  db=d;const got={};
+  const ready=()=>{if(['stats','sched','notes','links'].every(k=>got[k])){clearTimeout(timer);mode='db';setSync('已同步雲端 · 手機與電腦都看得到')}};
+  for(const k of ['stats','sched','notes','links']){
+   db.collection(k).onSnapshot(snap=>{
+    if(snap.metadata&&snap.metadata.fromCache&&!snap.size)return;
+    S[k]=snap.docs.map(x=>({...x.data(),id:x.id}));
+    if(!(snap.metadata&&snap.metadata.fromCache))got[k]=1;
+    saveLocal();if(!dlg.open)render();ready();
+   },()=>{mode='local';setSync('雲端連線中斷，變更暫存於本機')});
+  }
+  db.doc('cfg/main').onSnapshot(snap=>{if(snap.exists){S.cfg={...snap.data()};saveLocal();if(!dlg.open)render()}},()=>{});
+ }).catch(()=>{clearTimeout(timer);setSync('本機模式（存於此瀏覽器）')});
+}else setSync('本機模式（存於此瀏覽器）');
+}
+</script>
+</body>
+</html>
