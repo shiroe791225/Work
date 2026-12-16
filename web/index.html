@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>亞灣工作站</title>
+<meta name="claude:search" content="A work station hub page for a construction site office. The top row links out to the to-do board, the site progress report board and the deadline schedule sheet. Below, one ruled table with three columns: a status statistics table with progress counts, a numbered schedule of upcoming items with dates, and reference notes, saved to a spreadsheet in the signed-in Google Drive. Also called a dashboard, launcher, home page or command center.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#e7e4df,#171513);--ink:light-dark(#141414,#efebe6);--mute:light-dark(#5e5a55,#a8a199);
+--panel:light-dark(#ffffff,#211e1b);--line:light-dark(#cfcac3,#3a3530);--rule:light-dark(#141414,#efebe6);
+--brick:light-dark(#c8371e,#ff6a4d);--soft:light-dark(#f3f1ed,#2a2622);--ok:light-dark(#2f6b3a,#7fc98d);
+--font:"Schibsted Grotesk","Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--font);overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--brick);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(16px,3vw)}
+header{padding:26px 0 18px}
+.top{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:end;justify-content:space-between}
+h1{font-weight:800;font-size:clamp(34px,5.4vw,52px);line-height:1.05;margin:0;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+h1 button{font-size:14px;font-weight:500;border:0;background:none;color:var(--mute);text-decoration:underline;min-height:44px;padding:0 4px}
+.when{text-align:end;font-size:15px}
+.when b{display:block;font-size:22px;font-weight:700}
+#sync{font-size:13px;color:var(--mute)}
+.lead{margin:10px 0 0;font-size:17px;max-width:70ch}
+.lead strong{color:var(--brick)}
+/* launch strip */
+.launch{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px;padding-block:6px 22px}
+.tile{display:flex;flex-direction:column;gap:4px;background:var(--panel);border:1px solid var(--line);border-top:5px solid var(--rule);padding:14px 16px 12px;text-decoration:none;min-height:112px;position:relative}
+.tile:hover{border-top-color:var(--brick)}
+.tile .k{font-size:13px;color:var(--mute)}
+.tile .n{font-size:20px;font-weight:700;line-height:1.2}
+.tile .d{font-size:14px;color:var(--mute)}
+.tile .go{margin-top:auto;font-weight:700;font-size:14px;color:var(--brick)}
+.tile.own .x{position:absolute;top:6px;right:6px;border:0;background:none;color:var(--mute);min-width:36px;min-height:36px;font-size:14px}
+.tile.add{border-style:dashed;border-top-width:1px;align-items:center;justify-content:center;color:var(--mute);background:none;font-weight:600}
+/* station board */
+.board{background:var(--panel);border:1px solid var(--line);margin-bottom:28px}
+.grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.3fr) minmax(0,1fr)}
+.col{padding:0 18px 22px;border-left:1px solid var(--rule)}
+.col:first-child{border-left:0}
+.col>h2{font-size:22px;font-weight:700;margin:0 -18px 14px;padding:16px 18px 12px;border-bottom:2px solid var(--rule);display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.col>h2 small{font-size:13px;font-weight:500;color:var(--mute)}
+.addb{width:100%;min-height:44px;border:1px dashed var(--line);background:none;color:var(--mute);font-size:15px;margin-top:10px}
+.empty{color:var(--mute);font-size:14px;padding:14px 0}
+/* stats */
+.st{padding:10px 0 12px;border-bottom:1px solid var(--line)}
+.st .r1{display:flex;gap:10px;align-items:baseline;justify-content:space-between}
+.st .nm{border:0;background:none;padding:0;text-align:start;font-weight:600;font-size:16px;line-height:1.35}
+.st .v{font-weight:800;font-size:26px;line-height:1;white-space:nowrap}
+.st .v small{font-size:14px;font-weight:500;color:var(--mute)}
+.st .bar{height:8px;background:var(--soft);margin:8px 0 6px}
+.st .bar i{display:block;height:100%;background:var(--rule)}
+.st.full .bar i{background:var(--ok)}
+.st .r2{display:flex;gap:8px;align-items:center;justify-content:space-between;font-size:13px;color:var(--mute)}
+.st .r2 span{overflow-wrap:anywhere}
+.pm{display:flex;flex:none}
+.pm button{width:40px;height:36px;border:1px solid var(--line);background:var(--panel);font-size:18px;line-height:1}
+.pm button+button{border-left:0}
+.snap{font-size:12.5px;color:var(--mute);margin:10px 0 0}
+/* schedule */
+.views{display:flex;border:1px solid var(--line);margin-bottom:6px}
+.views button{flex:1;border:0;background:none;min-height:40px;font-size:14px;border-left:1px solid var(--line)}
+.views button:first-child{border-left:0}
+.views button[aria-pressed=true]{background:var(--rule);color:var(--panel)}
+ol.sc{list-style:none;margin:0;padding:0;counter-reset:n}
+.sc li{counter-increment:n;display:grid;grid-template-columns:28px 28px minmax(0,1fr);gap:4px 8px;padding:10px 0;border-bottom:1px solid var(--line);align-items:start}
+.sc li::before{content:counter(n) ".";font-weight:700;font-size:17px;padding-top:1px}
+.ck{width:26px;height:26px;border:2px solid var(--mute);background:none;border-radius:4px;padding:0;position:relative;margin-top:1px}
+.ck::after{content:"";position:absolute;inset:-9px}
+li.done .ck{background:var(--ok);border-color:var(--ok)}
+li.done .ck::before{content:"";position:absolute;left:7px;top:2px;width:7px;height:13px;border:solid #fff;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+.sc .tt{border:0;background:none;padding:0;text-align:start;font-weight:600;line-height:1.4;overflow-wrap:anywhere}
+li.done .tt{text-decoration:line-through;color:var(--mute)}
+.sc .mt{grid-column:3;display:flex;flex-wrap:wrap;gap:4px 10px;font-size:13px;color:var(--mute)}
+.due{font-weight:700;color:var(--ink)}
+.due.late{color:#fff;background:var(--brick);padding:0 6px}
+.due.today{color:var(--brick)}
+/* notes */
+.nt{padding:10px 0;border-bottom:1px solid var(--line)}
+.nt .tt{border:0;background:none;padding:0;text-align:start;font-weight:700;line-height:1.35;overflow-wrap:anywhere}
+.nt p{margin:4px 0 0;font-size:14.5px;white-space:pre-line;overflow-wrap:anywhere}
+.nt a{font-size:14px;color:var(--brick);font-weight:600;overflow-wrap:anywhere}
+.nt.pin{border-left:4px solid var(--brick);padding-left:10px}
+footer{display:flex;flex-wrap:wrap;gap:6px 18px;justify-content:space-between;align-items:center;font-size:13px;color:var(--mute);padding:0 0 32px}
+footer button{border:0;background:none;color:var(--ink);text-decoration:underline;min-height:44px;padding:0;font-size:14px}
+/* dialog */
+dialog{border:0;padding:0;width:min(520px,calc(100% - 24px));background:var(--panel);color:var(--ink);border-top:6px solid var(--rule);box-shadow:0 24px 60px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(20,18,16,.5)}
+form{padding:20px;display:grid;gap:12px}
+form h3{margin:0;font-size:24px;font-weight:800}
+label{display:grid;gap:4px;font-size:14px;font-weight:600}
+.f{min-height:44px;border:1px solid var(--line);background:var(--panel);padding:8px 10px;font-size:16px;font-weight:400;width:100%}
+textarea.f{min-height:84px;resize:vertical}
+.cb{display:flex;gap:10px;align-items:center;font-weight:500}
+.cb input{width:22px;height:22px;accent-color:var(--brick)}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.acts{display:flex;gap:10px;flex-wrap:wrap}
+.acts .sp{flex:1}
+.btn{min-height:44px;padding:0 16px;border:1px solid var(--line);background:var(--panel);font-weight:700}
+.btn.pri{background:var(--rule);color:var(--panel);border-color:var(--rule)}
+.btn.del{color:var(--brick);border-color:transparent}
+#err{color:var(--brick);font-size:14px;margin:0}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--rule);color:var(--panel);padding:6px 6px 6px 16px;display:none;gap:10px;align-items:center;z-index:9;max-width:calc(100% - 24px);font-size:15px}
+#toast button{border:0;background:none;color:inherit;font-weight:700;text-decoration:underline;min-height:40px;padding:0 10px}
+.gbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--brick);padding:10px 14px;margin-bottom:16px;font-size:15px}
+.gbar.ok{border-left-color:var(--ok)}
+.gbar a{color:var(--brick);font-weight:600}
+.gbtn{min-height:44px;padding:0 16px;border:1px solid var(--rule);background:var(--rule);color:var(--panel);font-weight:700}
+[hidden]{display:none!important}
+@media(max-width:900px){
+ .grid{grid-template-columns:minmax(0,1fr)}
+ .col{border-left:0;border-top:2px solid var(--rule)}
+ .col:first-child{border-top:0}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="wrap">
+ <div class="top">
+  <h1><span id="stName">亞灣工作站</span><button id="renameBtn" type="button">改名稱</button></h1>
+  <div class="when"><b id="today"></b><span id="sync">本機模式</span></div>
+ </div>
+ <p class="lead" id="lead">正在載入工作站資料…</p>
+</header>
+
+<div class="wrap"><div class="gbar" id="gbar"><span id="gmsg">尚未連線 Google 雲端硬碟，資料暫存在此瀏覽器。</span><span><a id="sheetLink" href="#" target="_blank" rel="noopener" hidden>開啟資料試算表 →</a> <button class="gbtn" id="loginBtn" type="button">用 Google 登入</button></span></div></div>
+<nav class="wrap launch" id="launch" aria-label="系統入口"></nav>
+
+<main class="wrap">
+ <div class="board">
+  <div class="grid">
+   <section class="col" aria-labelledby="h-st">
+    <h2 id="h-st">現況統計表 <small id="stSum"></small></h2>
+    <div id="stats"></div>
+    <button class="addb" data-add="stats" type="button">＋ 新增統計項目</button>
+    <p class="snap">點項目名稱可編輯；用 − ＋ 直接更新完成量。</p>
+   </section>
+   <section class="col" aria-labelledby="h-sc">
+    <h2 id="h-sc">事項排程 <small id="scSum"></small></h2>
+    <div class="views" id="views" role="group" aria-label="排程範圍">
+     <button data-v="open" aria-pressed="true" type="button">未完成</button>
+     <button data-v="week" type="button">7 天內</button>
+     <button data-v="all" type="button">全部</button>
+    </div>
+    <ol class="sc" id="sched"></ol>
+    <button class="addb" data-add="sched" type="button">＋ 新增排程事項</button>
+   </section>
+   <section class="col" aria-labelledby="h-nt">
+    <h2 id="h-nt">參考備註 <small id="ntSum"></small></h2>
+    <div id="notes"></div>
+    <button class="addb" data-add="notes" type="button">＋ 新增備註</button>
+   </section>
+  </div>
+ </div>
+</main>
+
+<footer class="wrap">
+ <span>資料存在你 Google 雲端硬碟的「亞灣工作站資料」試算表；上方三個入口開啟原系統頁面。</span>
+ <span><button id="importBtn" type="button">匯入 JSON</button> · <button id="copyBtn" type="button">複製 JSON 備份</button></span>
+</footer>
+
+<dialog id="dlg">
+ <form id="frm">
+  <h3 id="dlgT"></h3>
+  <div id="fields" style="display:grid;gap:12px"></div>
+  <p id="err" hidden></p>
+  <div class="acts">
+   <button class="btn del" id="delBtn" type="button">刪除</button>
+   <span class="sp"></span>
+   <button class="btn" id="cancelBtn" type="button">取消</button>
+   <button class="btn pri" type="submit">儲存</button>
+  </div>
+ </form>
+</dialog>
+<dialog id="imp">
+ <form id="impFrm">
+  <h3>匯入 JSON</h3>
+  <label>貼上舊版工作站「複製 JSON 備份」的內容<textarea class="f" id="impTxt" style="min-height:180px"></textarea></label>
+  <p class="hint" style="margin:0;font-size:13px;color:var(--mute)">相同 ID 的項目會被覆蓋，其餘新增；匯入後寫入試算表。</p>
+  <p id="impErr" hidden style="color:var(--brick);margin:0"></p>
+  <div class="acts"><span class="sp"></span><button class="btn" id="impCancel" type="button">取消</button><button class="btn pri" type="submit">匯入</button></div>
+ </form>
+</dialog>
+<div id="toast" role="status"><span id="toastT"></span><button id="toastU" type="button">復原</button></div>
+
+<script src="config.js"></script>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="app.js"></script>
+</body>
+</html>
