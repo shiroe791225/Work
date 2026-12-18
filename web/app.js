@@ -196,7 +196,7 @@ function render(){
  $('#today').textContent=td.replace(/-/g,'/')+'（'+WD[d.getDay()]+'）';
  const title=(S.cfg&&S.cfg.title)||'亞灣工作站';
  $('#stName').textContent=title;document.title=title;
- $('#sync').textContent=online?(dirty.size?'儲存中…':'已同步 Google 試算表'):(dirty.size?'有變更未上傳':'本機暫存');
+ $('#sync').textContent=online?(dirty.size?'儲存中…':'已同步 Google 試算表'):(dirty.size?'有變更未上傳':'尚未登入 Google');
 
  $('#launch').innerHTML=SYSTEMS.map(s=>`<a class="tile" href="${s.u}" target="_blank" rel="noopener"><span class="k">${s.k}</span><span class="n">${s.n}</span><span class="d">${s.d}</span><span class="go">開啟 →</span></a>`).join('')
   +S.links.slice().sort((a,b)=>(a.created||0)-(b.created||0)).map(l=>`<div class="tile own">${okUrl(l.url)?`<a href="${esc(l.url)}" target="_blank" rel="noopener" style="text-decoration:none;display:flex;flex-direction:column;gap:4px;flex:1"><span class="k">自訂入口</span><span class="n">${esc(l.name)}</span><span class="d">${esc(l.desc||'')}</span><span class="go">開啟 →</span></a>`:`<span class="n">${esc(l.name)}</span><span class="d">網址無效</span>`}<button class="x" data-ed="links" data-id="${esc(l.id)}" type="button" aria-label="編輯 ${esc(l.name)}">編輯</button></div>`).join('')
@@ -220,7 +220,7 @@ function render(){
    <button class="ck" data-ck="${esc(x.id)}" type="button" aria-label="${x.done?'標為未完成':'標為完成'}：${esc(x.title)}"></button>
    <button class="tt" data-ed="sched" data-id="${esc(x.id)}" type="button">${esc(x.title)}</button>
    ${(di||x.who||x.memo)?`<div class="mt">${di?`<span class="due ${di.c}">${esc(di.s)}</span>`:''}${x.who?`<span>${esc(x.who)}</span>`:''}${x.memo?`<span>${esc(x.memo)}</span>`:''}</div>`:''}
-  </li>`}).join(''):`<li style="display:block" class="empty">${S.sched.length?'這個範圍沒有事項':'尚無排程。新增第一件事項，日期到了會標示今天或逾期。'}</li>`;
+  </li>`}).join(''):`<li class="empty">${S.sched.length?'這個範圍沒有事項':'尚無排程。新增第一件事項，日期到了會標示今天或逾期。'}</li>`;
  const open=all.filter(x=>!x.done),late=open.filter(x=>x.date&&x.date<td).length,dueT=open.filter(x=>x.date===td).length;
  $('#scSum').textContent=S.sched.length?`未完成 ${open.length}${late?` · 逾期 ${late}`:''}`:'';
 

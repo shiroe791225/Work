@@ -80,6 +80,8 @@ li.done .ck::before{content:"";position:absolute;left:7px;top:2px;width:7px;heig
 .sc .tt{border:0;background:none;padding:0;text-align:start;font-weight:600;line-height:1.4;overflow-wrap:anywhere}
 li.done .tt{text-decoration:line-through;color:var(--mute)}
 .sc .mt{grid-column:3;display:flex;flex-wrap:wrap;gap:4px 10px;font-size:13px;color:var(--mute)}
+.sc li.empty{display:block;counter-increment:none}
+.sc li.empty::before{content:none}
 .due{font-weight:700;color:var(--ink)}
 .due.late{color:#fff;background:var(--brick);padding:0 6px}
 .due.today{color:var(--brick)}
