@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>亞灣工作站</title>
-<meta name="claude:search" content="A work station hub page for a construction site office. The top row links out to the to-do board, the site progress report board and the deadline schedule sheet. Below, one ruled table with three columns: a status statistics table with progress counts, a numbered schedule of upcoming items with dates, and reference notes, saved to a spreadsheet in the signed-in Google Drive. Also called a dashboard, launcher, home page or command center.">
+<meta name="claude:search" content="A work station hub page for a construction site office. The top row links out to the to-do board, the site progress report board and the deadline schedule sheet. Below, one ruled table with three columns: a status statistics table with progress counts, a numbered schedule of upcoming items with dates, and reference notes, plus site photos grouped by area and sorted by the time taken, saved to a spreadsheet in the signed-in Google Drive. Also called a dashboard, launcher, home page or command center.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
@@ -116,6 +116,37 @@ textarea.f{min-height:84px;resize:vertical}
 .gbar.ok{border-left-color:var(--ok)}
 .gbar a{color:var(--brick);font-weight:600}
 .gbtn{min-height:44px;padding:0 16px;border:1px solid var(--rule);background:var(--rule);color:var(--panel);font-weight:700}
+/* photos */
+.photos{padding:0 18px 22px}
+.phead{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin:0 -18px 12px;padding:12px 18px 10px;border-bottom:2px solid var(--rule)}
+.phead h2{font-size:22px;font-weight:700;margin:0}
+.phead h2 small{font-size:13px;font-weight:500;color:var(--mute)}
+.pact{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.pact .cb{font-size:14px}
+.ptabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.ptabs button{min-height:42px;padding:0 12px;border:1px solid var(--line);background:var(--panel);font-size:15px;display:flex;gap:6px;align-items:center}
+.ptabs button small{font-size:12px;color:var(--mute)}
+.ptabs button[aria-pressed=true]{background:var(--rule);color:var(--panel);border-color:var(--rule)}
+.ptabs button[aria-pressed=true] small{color:inherit;opacity:.75}
+.ptabs .padd{border-style:dashed;color:var(--mute)}
+.pcat{display:flex;flex-wrap:wrap;gap:2px 14px;align-items:center;font-size:14px;color:var(--mute);padding:4px 0 2px}
+.pcat b{color:var(--ink);font-size:17px}
+.pcat button{border:0;background:none;text-decoration:underline;min-height:40px;padding:0;color:var(--ink);font-size:14px}
+.pcat a{color:var(--brick);font-weight:600}
+.pday{font-size:15px;font-weight:700;margin:12px 0 8px;padding-bottom:4px;border-bottom:1px solid var(--line)}
+.pday small{font-weight:500;color:var(--mute)}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
+.ph{margin:0;display:flex;flex-direction:column;gap:2px}
+.pim{display:block;aspect-ratio:4/3;background:var(--soft);overflow:hidden}
+.pim img{width:100%;height:100%;object-fit:cover;display:block}
+.noth{display:flex;height:100%;align-items:center;justify-content:center;text-align:center;padding:8px;font-size:13px;color:var(--mute)}
+.ph figcaption{display:flex;flex-wrap:wrap;gap:0 8px;align-items:center;font-size:13px}
+.pt{font-weight:700;font-size:14px}
+.ped{margin-left:auto;border:0;background:none;color:var(--mute);text-decoration:underline;min-height:36px;padding:0 2px;font-size:13px}
+.pm2{flex-basis:100%;overflow-wrap:anywhere;line-height:1.4}
+.phmsg{font-size:14px;margin:0 0 8px;padding:6px 10px;background:var(--soft)}
+#phUp:disabled{opacity:.6;cursor:default}
+@media(max-width:520px){.pgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}}
 [hidden]{display:none!important}
 @media(max-width:900px){
  .grid{grid-template-columns:minmax(0,1fr)}
@@ -163,10 +194,24 @@ textarea.f{min-height:84px;resize:vertical}
    </section>
   </div>
  </div>
+ <section class="board photos" aria-labelledby="h-ph">
+  <div class="phead">
+   <h2 id="h-ph">現場照片 <small id="phSum"></small></h2>
+   <div class="pact">
+    <label class="cb"><input type="checkbox" id="phCompress"> 壓縮後上傳（省空間）</label>
+    <button class="btn" id="phOrder" type="button">時間：舊 → 新</button>
+    <button class="btn pri" id="phUp" type="button">＋ 上傳照片</button>
+    <input type="file" id="phFile" accept="image/*" multiple hidden>
+   </div>
+  </div>
+  <div class="ptabs" id="ptabs" aria-label="照片分類"></div>
+  <p class="phmsg" id="phMsg" role="status" hidden></p>
+  <div id="pgrid"></div>
+ </section>
 </main>
 
 <footer class="wrap">
- <span>資料存在你 Google 雲端硬碟的「亞灣工作站資料」試算表；上方三個入口開啟原系統頁面。</span>
+ <span>資料存在你 Google 雲端硬碟的「亞灣工作站資料」試算表，照片存在「亞灣工作站照片」資料夾；上方三個入口開啟原系統頁面。</span>
  <span><button id="importBtn" type="button">匯入 JSON</button> · <button id="copyBtn" type="button">複製 JSON 備份</button></span>
 </footer>
 
