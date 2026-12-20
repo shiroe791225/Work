@@ -146,6 +146,22 @@ textarea.f{min-height:84px;resize:vertical}
 .pm2{flex-basis:100%;overflow-wrap:anywhere;line-height:1.4}
 .phmsg{font-size:14px;margin:0 0 8px;padding:6px 10px;background:var(--soft)}
 #phUp:disabled{opacity:.6;cursor:default}
+.psel{display:flex;gap:8px;align-items:center;font-size:14px;font-weight:500}
+.psel .f{width:auto;min-height:44px;font-size:15px;padding:6px 8px}
+.pquota{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;font-size:13.5px;color:var(--mute);margin:-2px 0 12px}
+.pquota b{color:var(--ink)}
+.pquota button{border:0;background:none;text-decoration:underline;color:var(--ink);min-height:36px;padding:0;font-size:13.5px}
+.qbar{display:block;width:160px;height:8px;background:var(--soft);border:1px solid var(--line)}
+.qbar i{display:block;height:100%;background:var(--rule)}
+.pquota.warn .qbar i{background:var(--brick)}
+.qwarn{flex-basis:100%;color:var(--brick);font-weight:600}
+button.pim{border:0;padding:0;width:100%;position:relative;cursor:pointer}
+.arcb{position:absolute;left:6px;top:6px;background:var(--rule);color:var(--panel);font-size:12px;font-weight:700;padding:1px 6px}
+.parc{color:var(--mute)}
+#arc .f[type=date]{min-width:0}
+#arcProg,#arcNote{margin:0;font-size:14px}
+#arcNote{color:var(--brick);font-weight:600}
+#arcDl:disabled,#arcGo:disabled{opacity:.5;cursor:default}
 @media(max-width:520px){.pgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}}
 [hidden]{display:none!important}
 @media(max-width:900px){
@@ -198,12 +214,13 @@ textarea.f{min-height:84px;resize:vertical}
   <div class="phead">
    <h2 id="h-ph">現場照片 <small id="phSum"></small></h2>
    <div class="pact">
-    <label class="cb"><input type="checkbox" id="phCompress"> 壓縮後上傳（省空間）</label>
+    <label class="psel">上傳畫質 <select class="f" id="phQ"><option value="1920">省空間（1920 像素）</option><option value="2560">清楚（2560 像素）</option><option value="orig">原檔（佐證用）</option></select></label>
     <button class="btn" id="phOrder" type="button">時間：舊 → 新</button>
     <button class="btn pri" id="phUp" type="button">＋ 上傳照片</button>
     <input type="file" id="phFile" accept="image/*" multiple hidden>
    </div>
   </div>
+  <div class="pquota" id="phQuota" hidden></div>
   <div class="ptabs" id="ptabs" aria-label="照片分類"></div>
   <p class="phmsg" id="phMsg" role="status" hidden></p>
   <div id="pgrid"></div>
@@ -235,6 +252,24 @@ textarea.f{min-height:84px;resize:vertical}
   <p class="hint" style="margin:0;font-size:13px;color:var(--mute)">相同 ID 的項目會被覆蓋，其餘新增；匯入後寫入試算表。</p>
   <p id="impErr" hidden style="color:var(--brick);margin:0"></p>
   <div class="acts"><span class="sp"></span><button class="btn" id="impCancel" type="button">取消</button><button class="btn pri" type="submit">匯入</button></div>
+ </form>
+</dialog>
+<dialog id="arc">
+ <form id="arcFrm">
+  <h3>封存原圖</h3>
+  <p style="margin:0;font-size:14px">把原圖下載成 ZIP 存到公司電腦、NAS 或外接硬碟，再從雲端硬碟刪除原圖。工作站保留縮圖、拍攝時間與說明，並記下原圖存放位置。建議在電腦上操作。</p>
+  <label>分類<select class="f" id="arcCat"></select></label>
+  <div class="row2"><label>拍攝日期 從<input class="f" type="date" id="arcFrom"></label><label>到<input class="f" type="date" id="arcTo"></label></div>
+  <p id="arcInfo" style="margin:0;font-size:14px;font-weight:600"></p>
+  <button class="btn pri" id="arcDl" type="button">1. 下載 ZIP</button>
+  <p id="arcProg" role="status"></p>
+  <div id="arcStep2" hidden style="display:grid;gap:12px">
+   <label>2. 原圖存放位置<input class="f" id="arcLoc" maxlength="200" placeholder="例：公司 NAS／亞灣／景觀北側" autocomplete="off"></label>
+   <label class="cb"><input type="checkbox" id="arcOk"> 我已確認 ZIP 檔能打開，且已存到上面的位置</label>
+   <label class="cb"><input type="checkbox" id="arcHard"> 永久刪除（立即釋放空間，無法從垃圾桶救回）</label>
+  </div>
+  <p id="arcNote" role="status"></p>
+  <div class="acts"><span class="sp"></span><button class="btn" id="arcCancel" type="button">關閉</button><button class="btn pri" id="arcGo" type="submit">3. 從雲端硬碟刪除原圖</button></div>
  </form>
 </dialog>
 <div id="toast" role="status"><span id="toastT"></span><button id="toastU" type="button">復原</button></div>

@@ -22,14 +22,15 @@ const COLS={
  notes:[['id','ID'],['title','標題'],['body','內容'],['url','連結'],['pin','置頂'],['created','建立時間'],['updated','更新時間']],
  links:[['id','ID'],['name','名稱'],['url','網址'],['desc','說明'],['created','建立時間'],['updated','更新時間']],
  pcats:[['id','ID'],['name','分類名稱'],['order','排序'],['folder','資料夾ID'],['created','建立時間'],['updated','更新時間']],
- photos:[['id','ID'],['catName','分類'],['taken','拍攝時間'],['memo','說明'],['name','檔名'],['cat','分類ID'],['file','檔案ID'],['thumb','縮圖ID'],['created','建立時間'],['updated','更新時間']]
+ photos:[['id','ID'],['catName','分類'],['taken','拍攝時間'],['memo','說明'],['name','檔名'],['cat','分類ID'],['file','檔案ID'],['thumb','縮圖ID'],['size','大小(bytes)'],['arch','封存位置'],['archAt','封存時間'],['created','建立時間'],['updated','更新時間']]
 };
-const BOOL={sched:['done'],notes:['pin']},NUM={stats:['done','total'],pcats:['order']};
+const BOOL={sched:['done'],notes:['pin']},NUM={stats:['done','total'],pcats:['order'],photos:['size','archAt']};
 const DEF_CATS=['景觀北側','景觀東側','景觀西側','景觀外廊','景觀中庭','5G桌交缺失'];
 const SCOPE='https://www.googleapis.com/auth/drive.file';
 const SHEETS='https://sheets.googleapis.com/v4/spreadsheets/';
 const DRIVE='https://www.googleapis.com/drive/v3/files';
 const UPLOAD='https://www.googleapis.com/upload/drive/v3/files';
+const ABOUT='https://www.googleapis.com/drive/v3/about';
 const LS='workstation.web.v1';
 const CLIENT_ID=((window.WS_CONFIG||{}).clientId||'').trim();
 
@@ -91,6 +92,7 @@ function toRows(kind){
  const cols=COLS[kind];
  return [cols.map(c=>c[1]),...S[kind].map(it=>cols.map(([k])=>{
   if(kind==='photos'&&k==='catName')return (catById(it.cat)||{}).name||'';
+  if(kind==='photos'&&(k==='archAt'||k==='size')&&!num(it[k]))return '';
   const v=it[k];return v===undefined||v===null?'':v}))];
 }
 function fromRows(kind,rows){
@@ -221,7 +223,7 @@ function initGis(){
   if(resp.error){gbar('Google 登入未完成：'+resp.error,false,'用 Google 登入');return}
   token=resp.access_token;tokenExp=Date.now()+(Number(resp.expires_in)||3600)*1000;lsSet(LS+'.consented','1');
   gbar('連線中…',false);
-  try{await findOrCreate();if(dirty.size)await flush();await load()}catch(e){onErr(e)}
+  try{await findOrCreate();if(dirty.size)await flush();await load();refreshQuota();fillSizes()}catch(e){onErr(e)}
  },error_callback:err=>{gbar('Google 登入視窗被關閉或封鎖：'+(err&&err.type||''),false,'用 Google 登入')}});
  needAuth();
 }
@@ -293,7 +295,9 @@ function render(){
 // ---------- photos ----------
 // Files go to Drive: <station>照片/<分類>/YYYYMMDD_HHMM_name, small previews to <station>照片/_縮圖.
 // The sheet's 現場照片 tab keeps one row per photo with its taken time, note and Drive ids.
-let pcat=lsGet(LS+'.pcat')||'',porder=lsGet(LS+'.porder')||'asc',compress=lsGet(LS+'.pcompress')!=='0';
+let pcat=lsGet(LS+'.pcat')||'',porder=lsGet(LS+'.porder')||'asc';
+let pq=lsGet(LS+'.pq')||(lsGet(LS+'.pcompress')==='0'?'orig':'1920');
+let quota=null,sizesChecked=false;
 let uploading=false,phNote='';
 const thumbs=new Map(),thLoading=new Set(),alive=new Set();
 let io=null;
@@ -305,7 +309,8 @@ function renderPhotos(){
  const count=id=>S.photos.filter(p=>p.cat===id).length;
  $('#ptabs').innerHTML=cats.map(c=>`<button type="button" data-pc="${esc(c.id)}" aria-pressed="${c.id===pcat}">${esc(c.name)}<small>${count(c.id)}</small></button>`).join('')+`<button type="button" class="padd" data-add="pcats">＋ 分類</button>`;
  $('#phOrder').textContent=porder==='asc'?'時間：舊 → 新':'時間：新 → 舊';
- $('#phCompress').checked=compress;
+ $('#phQ').value=pq;
+ renderQuota();
  $('#phUp').disabled=uploading||!pcat;
  $('#phUp').textContent=uploading?'上傳中…':'＋ 上傳照片';
  $('#phSum').textContent=S.photos.length?`共 ${S.photos.length} 張`:'';
@@ -313,12 +318,16 @@ function renderPhotos(){
  if(!cat){$('#pgrid').innerHTML='<p class="empty">尚無分類，先按「＋ 分類」新增。</p>';return}
  const list=S.photos.filter(p=>p.cat===cat.id).sort((a,b)=>((a.taken||'')<(b.taken||'')?-1:(a.taken||'')>(b.taken||'')?1:(a.created||0)-(b.created||0)));
  if(porder==='desc')list.reverse();
- const head=`<div class="pcat"><b>${esc(cat.name)}</b><span>${list.length} 張</span><button data-ed="pcats" data-id="${esc(cat.id)}" type="button">改名 / 刪除分類</button>${cat.folder?`<a href="https://drive.google.com/drive/folders/${encodeURIComponent(cat.folder)}" target="_blank" rel="noopener">在雲端硬碟開啟資料夾 →</a>`:''}</div>`;
+ const live=list.filter(p=>!p.arch),narch=list.length-live.length;
+ const head=`<div class="pcat"><b>${esc(cat.name)}</b><span>${list.length} 張${live.length?' · '+mb(live.reduce((a,p)=>a+(num(p.size)||0),0)):''}${narch?` · 已封存 ${narch} 張`:''}</span><button data-ed="pcats" data-id="${esc(cat.id)}" type="button">改名 / 刪除分類</button>${live.length?`<button type="button" data-arc="${esc(cat.id)}">封存原圖…</button>`:''}${cat.folder?`<a href="https://drive.google.com/drive/folders/${encodeURIComponent(cat.folder)}" target="_blank" rel="noopener">在雲端硬碟開啟資料夾 →</a>`:''}</div>`;
  if(!list.length){$('#pgrid').innerHTML=head+`<p class="empty">這個分類還沒有照片。${authed()?'按「＋ 上傳照片」，手機可直接拍照或從相簿選。':'登入 Google 後即可上傳，手機可直接拍照或從相簿選。'}</p>`;return}
  const days=[];for(const p of list){const k=(p.taken||'').slice(0,10)||'未知日期';const last=days[days.length-1];if(last&&last.k===k)last.items.push(p);else days.push({k,items:[p]})}
  $('#pgrid').innerHTML=head+days.map(dy=>`<h3 class="pday">${isDate(dy.k)?dy.k.replace(/-/g,'/')+'（'+WD[parse(dy.k).getDay()]+'）':esc(dy.k)} <small>${dy.items.length} 張</small></h3><div class="pgrid">${dy.items.map(p=>{
   const u=p.thumb&&thumbs.get(p.thumb);
-  return `<figure class="ph"><a class="pim" href="https://drive.google.com/file/d/${encodeURIComponent(p.file)}/view" target="_blank" rel="noopener" aria-label="開啟原圖 ${esc(p.taken)} ${esc(p.memo||p.name||'')}">${p.thumb?`<img data-th="${esc(p.thumb)}" ${u?`src="${esc(u)}"`:''} alt="">`:'<span class="noth">無縮圖，點此看原圖</span>'}</a><figcaption><span class="pt">${esc((p.taken||'').slice(11)||'—')}</span><button class="ped" data-ed="photos" data-id="${esc(p.id)}" type="button" aria-label="編輯照片 ${esc(p.taken)}">編輯</button>${p.memo?`<span class="pm2">${esc(p.memo)}</span>`:''}</figcaption></figure>`}).join('')}</div>`).join('');
+  const im=p.thumb?`<img data-th="${esc(p.thumb)}" ${u?`src="${esc(u)}"`:''} alt="">`:`<span class="noth">${p.arch?'無縮圖':'無縮圖，點此看原圖'}</span>`;
+  const box=p.arch?`<button class="pim" type="button" data-ed="photos" data-id="${esc(p.id)}" aria-label="已封存照片 ${esc(p.taken)}，原圖在 ${esc(p.arch)}">${im}<span class="arcb">已封存</span></button>`
+   :`<a class="pim" href="https://drive.google.com/file/d/${encodeURIComponent(p.file)}/view" target="_blank" rel="noopener" aria-label="開啟原圖 ${esc(p.taken)} ${esc(p.memo||p.name||'')}">${im}</a>`;
+  return `<figure class="ph">${box}<figcaption><span class="pt">${esc((p.taken||'').slice(11)||'—')}</span><button class="ped" data-ed="photos" data-id="${esc(p.id)}" type="button" aria-label="編輯照片 ${esc(p.taken)}">編輯</button>${p.memo?`<span class="pm2">${esc(p.memo)}</span>`:''}${p.arch?`<span class="pm2 parc">原圖：${esc(p.arch)}</span>`:''}</figcaption></figure>`}).join('')}</div>`).join('');
  observeThumbs();
 }
 function observeThumbs(){
@@ -435,7 +444,7 @@ async function uploadAll(files){
     const taken=await exifTime(f)||stamp(new Date(f.lastModified||Date.now()));
     const img=await decode(f).catch(()=>null);
     let body=f,type=f.type||'application/octet-stream',name=f.name||'photo';
-    if(img&&compress){const c=await toJpeg(img,2560,.85);if(c&&c.size<f.size){body=c;type='image/jpeg';name=name.replace(/\.[^.]+$/,'')+'.jpg'}}
+    if(img&&pq!=='orig'){const c=await toJpeg(img,Number(pq)||1920,.82);if(c&&c.size<f.size){body=c;type='image/jpeg';name=name.replace(/\.[^.]+$/,'')+'.jpg'}}
     const th=img?await toJpeg(img,480,.72):null;
     if(img&&img.close)img.close();
     const fname=taken.slice(0,10).replace(/-/g,'')+'_'+taken.slice(11,16).replace(':','')+'_'+name;
@@ -443,7 +452,7 @@ async function uploadAll(files){
     let thId='';
     if(th){try{thId=(await uploadFile(th,'image/jpeg',fname.replace(/\.[^.]+$/,'')+'_縮圖.jpg',tf)).id;thumbs.set(thId,URL.createObjectURL(th))}catch(e){if(e.auth)throw e}}
     const now=Date.now();
-    S.photos.push({id:uid(),cat:cat.id,taken,memo:'',name:fname,file:up.id,thumb:thId,created:now,updated:now});
+    S.photos.push({id:uid(),cat:cat.id,taken,memo:'',name:fname,file:up.id,thumb:thId,size:body.size+(th&&thId?th.size:0),created:now,updated:now});
     mark('photos');ok++;render();
    }catch(e){if(e&&e.auth)throw e;fail++;errs.push(f.name+(e&&e.message?`（${e.message}）`:''))}
   }
@@ -451,7 +460,7 @@ async function uploadAll(files){
  finally{
   uploading=false;
   if(!(phNote||'').startsWith('Google'))phMsg(fail?`已上傳 ${ok} 張，${fail} 張失敗：${errs.join('、')}`:`已上傳 ${ok} 張到「${cat.name}」。`);
-  render();
+  render();refreshQuota();
  }
 }
 async function trashFiles(p,on){
@@ -471,14 +480,170 @@ async function renameFolder(cat){
 $('#phUp').addEventListener('click',()=>{if(!authed()||!sid){needAuth();phMsg('請先按上方「用 Google 登入」，照片才能存到雲端硬碟。');return}$('#phFile').click()});
 $('#phFile').addEventListener('change',e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)uploadAll(fs)});
 $('#phOrder').addEventListener('click',()=>{porder=porder==='asc'?'desc':'asc';lsSet(LS+'.porder',porder);render()});
-$('#phCompress').addEventListener('change',e=>{compress=e.target.checked;lsSet(LS+'.pcompress',compress?'1':'0')});
+$('#phQ').addEventListener('change',e=>{pq=e.target.value;lsSet(LS+'.pq',pq)});
+
+// ---------- storage use ----------
+const mb=b=>{b=Number(b)||0;return b>=1e9?(b/1e9).toFixed(2)+' GB':b>=1e6?(b/1e6).toFixed(b>=1e8?0:1)+' MB':Math.max(b?1:0,Math.round(b/1e3))+' KB'};
+async function refreshQuota(){
+ if(!authed())return;
+ try{const a=await g(`${ABOUT}?fields=storageQuota`);quota=a.storageQuota||null;renderQuota()}catch(e){}
+}
+function renderQuota(){
+ const el=$('#phQuota');
+ const live=S.photos.filter(p=>!p.arch),mine=live.reduce((a,p)=>a+(num(p.size)||0),0);
+ const mineTxt=live.length?`工作站照片（未封存）約 ${mb(mine)}`:'';
+ if(!quota||!authed()){el.hidden=!mineTxt;el.innerHTML=mineTxt?`<span>${mineTxt}</span>`:'';el.classList.remove('warn');return}
+ const lim=Number(quota.limit)||0,use=Number(quota.usage)||0,tr=Number(quota.usageInDriveTrash)||0,p=lim?Math.min(100,Math.round(use/lim*100)):0;
+ const warn=lim&&use/lim>=0.85;
+ el.hidden=false;el.classList.toggle('warn',!!warn);
+ el.innerHTML=`<span>Google 帳號空間：已用 <b>${mb(use)}</b>${lim?` / ${mb(lim)}（${p}%）`:''}</span>`
+  +(lim?`<span class="qbar" aria-hidden="true"><i style="width:${p}%"></i></span>`:'')
+  +`<span>雲端硬碟 ${mb(quota.usageInDrive)}${tr?`，其中垃圾桶 ${mb(tr)}`:''}${mineTxt?'；'+mineTxt:''}</span>`
+  +(warn?`<span class="qwarn">空間快滿了：可封存已完成分類的原圖${tr?'，或到雲端硬碟清空垃圾桶':''}；Gmail 與 Google 相簿也共用這個空間。</span>`:'')
+  +`<button type="button" id="qRefresh">重新整理</button>`;
+}
+// photos uploaded before sizes were recorded: ask Drive once per visit
+async function fillSizes(){
+ if(sizesChecked||!authed())return;sizesChecked=true;
+ const need=S.photos.filter(p=>!p.arch&&p.file&&!num(p.size));
+ if(!need.length)return;
+ let changed=false;const q=need.slice();
+ const work=async()=>{while(q.length){const p=q.shift();try{
+  const a=await g(`${DRIVE}/${encodeURIComponent(p.file)}?fields=size`);
+  let t=0;if(p.thumb){try{t=Number((await g(`${DRIVE}/${encodeURIComponent(p.thumb)}?fields=size`)).size)||0}catch(e){if(e.auth)throw e}}
+  const sz=(Number(a.size)||0)+t;if(sz){const i=S.photos.findIndex(x=>x.id===p.id);if(i>=0){S.photos[i]={...S.photos[i],size:sz};changed=true}}
+ }catch(e){if(e&&e.auth)return}}};
+ await Promise.all([work(),work(),work(),work()]);
+ if(changed){mark('photos');if(!dlg.open)render()}
+}
+document.addEventListener('click',e=>{if(e.target.closest('#qRefresh'))refreshQuota()});
+
+// ---------- archive ----------
+// 1. download the chosen originals as ZIP files (≤ 200 MB each) with a 清單.csv
+// 2. after the user confirms the ZIP is stored elsewhere, remove the originals from Drive
+// The thumbnail, time and note stay in the workstation; the row records where the original went.
+const ZIP_PART=200e6;
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(u){let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=CRC[(c^u[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0}
+function makeZip(entries){
+ const enc=new TextEncoder(),parts=[],cd=[];let off=0;
+ for(const e of entries){
+  const nm=enc.encode(e.name),crc=crc32(e.data),d=e.date,len=e.data.length;
+  const yr=Math.max(1980,d.getFullYear());
+  const dt=((d.getHours()<<11)|(d.getMinutes()<<5)|(d.getSeconds()>>1))&0xFFFF,dd=(((yr-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate())&0xFFFF;
+  const h=new DataView(new ArrayBuffer(30));
+  h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(8,0,true);h.setUint16(10,dt,true);h.setUint16(12,dd,true);
+  h.setUint32(14,crc,true);h.setUint32(18,len,true);h.setUint32(22,len,true);h.setUint16(26,nm.length,true);h.setUint16(28,0,true);
+  parts.push(h,nm,e.data);
+  const c=new DataView(new ArrayBuffer(46));
+  c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint16(10,0,true);c.setUint16(12,dt,true);c.setUint16(14,dd,true);
+  c.setUint32(16,crc,true);c.setUint32(20,len,true);c.setUint32(24,len,true);c.setUint16(28,nm.length,true);c.setUint32(38,0,true);c.setUint32(42,off,true);
+  cd.push(c,nm);off+=30+nm.length+len;
+ }
+ const cds=cd.reduce((a,x)=>a+x.byteLength,0),end=new DataView(new ArrayBuffer(22));
+ end.setUint32(0,0x06054b50,true);end.setUint16(8,entries.length,true);end.setUint16(10,entries.length,true);end.setUint32(12,cds,true);end.setUint32(16,off,true);
+ return new Blob([...parts,...cd,end],{type:'application/zip'});
+}
+const takenDate=t=>{const m=/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/.exec(t||'');return m?new Date(+m[1],m[2]-1,+m[3],+m[4],+m[5]):new Date()};
+const csvCell=v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+function saveBlob(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
+
+const arc=$('#arc');
+let arcDone=null,arcBusy=false; // ids whose originals are in a downloaded ZIP, for the current selection
+function arcSel(){
+ const c=$('#arcCat').value,f=$('#arcFrom').value,t=$('#arcTo').value;
+ return S.photos.filter(p=>p.cat===c&&!p.arch&&p.file&&(!f||(p.taken||'').slice(0,10)>=f)&&(!t||(p.taken||'').slice(0,10)<=t)).sort((a,b)=>(a.taken||'')<(b.taken||'')?-1:1);
+}
+function arcRender(){
+ const sel=arcSel(),bytes=sel.reduce((a,p)=>a+(num(p.size)||0),0),unknown=sel.filter(p=>!num(p.size)).length;
+ $('#arcInfo').textContent=sel.length?`符合 ${sel.length} 張，約 ${mb(bytes)}${unknown?`（另有 ${unknown} 張大小未知）`:''}${bytes>ZIP_PART?`，會分成 ${Math.ceil(bytes/ZIP_PART)} 個 ZIP 下載`:''}。`:'這個範圍沒有未封存的照片。';
+ $('#arcDl').disabled=arcBusy||!sel.length;
+ const same=arcDone&&sel.length&&sel.every(p=>arcDone.has(p.id));
+ const ready=arcDone&&arcDone.size&&sel.some(p=>arcDone.has(p.id));
+ $('#arcStep2').hidden=!ready;
+ $('#arcGo').disabled=arcBusy||!ready||!$('#arcOk').checked||!$('#arcLoc').value.trim();
+ const n=ready?sel.filter(p=>arcDone.has(p.id)).length:0;
+ $('#arcGo').textContent=`3. 從雲端硬碟${$('#arcHard').checked?'永久刪除':'刪除'} ${n} 張原圖`;
+ if(arcDone&&!same&&ready)$('#arcNote').textContent='範圍改過了：只會刪除已下載到 ZIP 的照片。';
+ else if(!$('#arcNote').dataset.keep)$('#arcNote').textContent='';
+}
+function openArc(catId){
+ if(!authed()||!sid){needAuth();phMsg('請先登入 Google 才能封存。');return}
+ $('#arcCat').innerHTML=sortedCats().map(c=>`<option value="${esc(c.id)}" ${c.id===catId?'selected':''}>${esc(c.name)}</option>`).join('');
+ $('#arcFrom').value='';$('#arcTo').value='';$('#arcLoc').value='';$('#arcOk').checked=false;$('#arcHard').checked=false;
+ $('#arcProg').textContent='';$('#arcNote').textContent='';delete $('#arcNote').dataset.keep;arcDone=null;
+ arc.showModal();arcRender();
+}
+['#arcCat','#arcFrom','#arcTo','#arcLoc','#arcOk','#arcHard'].forEach(s=>{$(s).addEventListener('input',arcRender);$(s).addEventListener('change',arcRender)});
+$('#arcCancel').addEventListener('click',()=>{if(!arcBusy)arc.close()});
+arc.addEventListener('cancel',e=>{if(arcBusy)e.preventDefault()});
+$('#arcDl').addEventListener('click',async()=>{
+ const sel=arcSel();if(!sel.length||arcBusy)return;
+ const cat=catById($('#arcCat').value);arcBusy=true;arcDone=new Set();arcRender();
+ const fails=[];let part=[],partBytes=0,partNo=0,rows=[];
+ const now0=new Date(),stampNow=fmt(now0).replace(/-/g,'')+'_'+pad(now0.getHours())+pad(now0.getMinutes()); // ASCII file name: some browsers drop non-ASCII download names; the category name is the folder inside the ZIP
+ const flushPart=last=>{
+  if(!part.length)return;partNo++;
+  const csv='\ufeff分類,拍攝時間,說明,檔名\n'+rows.map(r=>r.map(csvCell).join(',')).join('\n')+'\n';
+  part.push({name:`${cat.name}/清單.csv`,data:new TextEncoder().encode(csv),date:new Date()});
+  saveBlob(makeZip(part),`photo-archive_${stampNow}${partNo>1||!last?'_'+partNo:''}.zip`);
+  part=[];partBytes=0;rows=[];
+ };
+ try{
+  const used=new Set();
+  for(const [i,p] of sel.entries()){
+   $('#arcProg').textContent=`下載中 ${i+1} / ${sel.length}：${p.name||p.taken}`;
+   try{
+    const b=await g(`${DRIVE}/${encodeURIComponent(p.file)}?alt=media`,{as:'blob'});
+    const data=new Uint8Array(await b.arrayBuffer());
+    if(partBytes&&partBytes+data.length>ZIP_PART)flushPart(false);
+    let nm=`${cat.name}/${p.name||p.id+'.jpg'}`,k=2;while(used.has(nm))nm=`${cat.name}/${k++}_${p.name||p.id+'.jpg'}`;used.add(nm);
+    part.push({name:nm,data,date:takenDate(p.taken)});partBytes+=data.length;
+    rows.push([cat.name,p.taken,p.memo,nm.slice(cat.name.length+1)]);
+    arcDone.add(p.id);
+   }catch(e){if(e&&e.auth)throw e;fails.push(p.name||p.taken)}
+  }
+  flushPart(true);
+  $('#arcProg').textContent=`已下載 ${arcDone.size} 張，共 ${partNo} 個 ZIP 檔（檔名 photo-archive_${stampNow}…zip，裡面是「${cat.name}」資料夾）。${fails.length?`${fails.length} 張下載失敗（不會被刪除）：${fails.join('、')}。`:''}請到瀏覽器的下載資料夾確認 ZIP 檔能打開，再移到公司電腦、NAS 或外接硬碟。`;
+ }catch(e){onErr(e);$('#arcProg').textContent='Google 連線中斷，請重新連線後再下載一次。';arcDone=null}
+ finally{arcBusy=false;arcRender()}
+});
+$('#arcFrm').addEventListener('submit',async e=>{
+ e.preventDefault();if(arcBusy||!arcDone)return;
+ const loc=$('#arcLoc').value.trim(),hard=$('#arcHard').checked;
+ const sel=arcSel().filter(p=>arcDone.has(p.id));if(!sel.length||!loc)return;
+ arcBusy=true;arcRender();let ok=0,fail=0,freed=0;
+ try{
+  for(const [i,p] of sel.entries()){
+   $('#arcProg').textContent=`刪除原圖 ${i+1} / ${sel.length}`;
+   try{
+    if(hard)await g(`${DRIVE}/${encodeURIComponent(p.file)}`,{method:'DELETE'});
+    else await g(`${DRIVE}/${encodeURIComponent(p.file)}?fields=id`,{method:'PATCH',body:JSON.stringify({trashed:true})});
+    const now=Date.now(),j=S.photos.findIndex(x=>x.id===p.id);
+    if(j>=0)S.photos[j]={...S.photos[j],arch:loc,archAt:now,updated:now};
+    freed+=num(p.size)||0;ok++;
+   }catch(e2){if(e2&&e2.auth)throw e2;if(e2&&e2.status===404){const now=Date.now(),j=S.photos.findIndex(x=>x.id===p.id);if(j>=0)S.photos[j]={...S.photos[j],arch:loc,archAt:now,updated:now};ok++}else fail++}
+  }
+ }catch(e3){onErr(e3)}
+ finally{
+  arcBusy=false;if(ok)mark('photos');
+  $('#arcNote').dataset.keep='1';
+  $('#arcNote').textContent=`已封存 ${ok} 張${fail?`，${fail} 張失敗`:''}。`+(hard?`約釋放 ${mb(freed)}。`:`原圖已移到雲端硬碟垃圾桶（約 ${mb(freed)}），30 天後自動清除；要立刻釋放空間，請到雲端硬碟清空垃圾桶。`);
+  $('#arcProg').textContent='';arcDone=null;render();arcRender();refreshQuota();
+ }
+});
 
 // ---------- edit dialog ----------
 const dlg=$('#dlg');
 const dtIn=s=>(s||'').replace(' ','T');
+function fieldsOf(kind,item){
+ if(kind==='cfg')return [['title','名稱','text',1]];
+ if(kind==='photos'&&item&&item.arch)return [...KINDS.photos.f,['arch','原圖封存位置','text',1]];
+ return KINDS[kind].f;
+}
 function openDlg(kind,item){
  editing={kind,item:item||null};
- const K=kind==='cfg'?{t:'工作站名稱',f:[['title','名稱','text',1]]}:KINDS[kind];
+ const K={t:kind==='cfg'?'工作站名稱':KINDS[kind].t,f:fieldsOf(kind,item)};
  $('#dlgT').textContent=kind==='cfg'?'修改工作站名稱':(item?'編輯':'新增')+K.t;
  const v=item||(kind==='cfg'?S.cfg:{});
  $('#fields').innerHTML=K.f.map(([k,l,t,req])=>{
@@ -488,7 +653,7 @@ function openDlg(kind,item){
   if(t==='select')return `<label>${l}<select class="f" id="f_${k}">${sortedCats().map(c=>`<option value="${esc(c.id)}" ${c.id===val?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label>`;
   if(t==='datetime')return `<label>${l}<input class="f" id="f_${k}" type="datetime-local" ${req?'required':''} value="${esc(dtIn(val))}"></label>`;
   return `<label>${l}<input class="f" id="f_${k}" type="${t==='number'?'number':t==='date'?'date':t==='url'?'url':'text'}" ${t==='number'?'min="0" step="any" inputmode="decimal"':''} ${req?'required':''} maxlength="300" value="${esc(val)}" autocomplete="off"></label>`;
- }).join('')+(kind==='photos'&&item?`<a href="https://drive.google.com/file/d/${encodeURIComponent(item.file)}/view" target="_blank" rel="noopener" style="color:var(--brick);font-weight:600">在雲端硬碟開啟原圖 →</a>`:'');
+ }).join('')+(kind==='photos'&&item&&!item.arch?`<a href="https://drive.google.com/file/d/${encodeURIComponent(item.file)}/view" target="_blank" rel="noopener" style="color:var(--brick);font-weight:600">在雲端硬碟開啟原圖 →</a>`:'');
  $('#delBtn').hidden=!item||kind==='cfg';$('#delBtn').textContent=kind==='photos'?'刪除照片':kind==='pcats'?'刪除分類':'刪除';$('#err').hidden=true;
  dlg.showModal();const first=$('#fields .f');if(first)first.focus();
 }
@@ -496,7 +661,7 @@ const showErr=s=>{$('#err').textContent=s;$('#err').hidden=false};
 $('#frm').addEventListener('submit',e=>{
  e.preventDefault();if(!editing)return;
  const {kind,item}=editing;
- const F=kind==='cfg'?[['title','名稱','text',1]]:KINDS[kind].f;
+ const F=fieldsOf(kind,item);
  const o={};
  for(const[k,,t]of F){const el=$('#f_'+k);o[k]=t==='check'?el.checked:t==='number'?num(el.value):t==='datetime'?normTaken(el.value.replace('T',' ')):el.value.trim()}
  for(const[k,,t]of F)if(t==='url'&&o[k]&&!okUrl(o[k]))return showErr('網址需以 https:// 開頭');
@@ -510,7 +675,7 @@ $('#frm').addEventListener('submit',e=>{
  if(i<0)S[kind].push(n);else S[kind][i]=n;
  mark(kind);
  if(kind==='pcats'){if(!item)pcat=n.id,lsSet(LS+'.pcat',pcat);else if(item.name!==n.name){mark('photos');renameFolder(n)}}
- if(kind==='photos'&&item&&item.cat!==n.cat){const to=catById(n.cat);if(to)movePhoto(n,catById(item.cat),to)}
+ if(kind==='photos'&&item&&item.cat!==n.cat&&!n.arch){const to=catById(n.cat);if(to)movePhoto(n,catById(item.cat),to)}
  render();
 });
 $('#cancelBtn').addEventListener('click',()=>dlg.close());
@@ -557,6 +722,7 @@ $('#toastU').addEventListener('click',()=>{$('#toast').style.display='none';if(!
 document.addEventListener('click',e=>{
  const a=e.target.closest('[data-add]');if(a)return openDlg(a.dataset.add);
  const ed=e.target.closest('[data-ed]');if(ed){const it=S[ed.dataset.ed].find(x=>x.id===ed.dataset.id);if(it)openDlg(ed.dataset.ed,it);return}
+ const ar=e.target.closest('[data-arc]');if(ar)return openArc(ar.dataset.arc);
  const pc=e.target.closest('[data-pc]');if(pc){pcat=pc.dataset.pc;lsSet(LS+'.pcat',pcat);phMsg('');render();return}
  const pm=e.target.closest('[data-pm]');if(pm){
   const it=S.stats.find(x=>x.id===pm.dataset.id);if(!it)return;
