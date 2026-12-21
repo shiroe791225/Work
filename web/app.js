@@ -291,7 +291,7 @@ function render(){
 
  for(const b of $('#views').children)b.setAttribute('aria-pressed',b.dataset.v===view);
  const all=S.sched.slice().sort(sortSched);
- const inToday=x=>x.date===td||(!x.done&&x.date&&x.date<td);
+ const inToday=x=>!x.done&&x.date&&x.date<=td; // done items leave the 今天 tab; 全部 still lists them
  const shown=all.filter(x=>view==='all'?true:view==='open'?!x.done:view==='today'?inToday(x):(!x.done&&x.date&&diff(x.date,td)<=7));
  $('#sched').innerHTML=shown.length?shown.map(x=>{const di=dueInfo(x.date,x.done);return `<li class="${x.done?'done':''}">
    <button class="ck" data-ck="${esc(x.id)}" type="button" aria-label="${x.done?'標為未完成':'標為完成'}：${esc(x.title)}"></button>
