@@ -22,9 +22,9 @@ const COLS={
  notes:[['id','ID'],['title','標題'],['body','內容'],['url','連結'],['pin','置頂'],['created','建立時間'],['updated','更新時間']],
  links:[['id','ID'],['name','名稱'],['url','網址'],['desc','說明'],['created','建立時間'],['updated','更新時間']],
  pcats:[['id','ID'],['name','分類名稱'],['order','排序'],['folder','資料夾ID'],['created','建立時間'],['updated','更新時間']],
- photos:[['id','ID'],['catName','分類'],['taken','拍攝時間'],['memo','說明'],['name','檔名'],['cat','分類ID'],['file','檔案ID'],['thumb','縮圖ID'],['size','大小(bytes)'],['arch','封存位置'],['archAt','封存時間'],['created','建立時間'],['updated','更新時間']]
+ photos:[['id','ID'],['catName','分類'],['taken','拍攝時間'],['memo','說明'],['name','檔名'],['cat','分類ID'],['file','檔案ID'],['thumb','縮圖ID'],['size','大小(bytes)'],['arch','封存位置'],['archAt','封存時間'],['dl','下載備份時間'],['created','建立時間'],['updated','更新時間']]
 };
-const BOOL={sched:['done'],notes:['pin']},NUM={stats:['done','total'],pcats:['order'],photos:['size','archAt']};
+const BOOL={sched:['done'],notes:['pin']},NUM={stats:['done','total'],pcats:['order'],photos:['size','archAt','dl']};
 const DEF_CATS=['景觀北側','景觀東側','景觀西側','景觀外廊','景觀中庭','5G桌交缺失'];
 const SCOPE='https://www.googleapis.com/auth/drive.file';
 const SHEETS='https://sheets.googleapis.com/v4/spreadsheets/';
@@ -92,7 +92,7 @@ function toRows(kind){
  const cols=COLS[kind];
  return [cols.map(c=>c[1]),...S[kind].map(it=>cols.map(([k])=>{
   if(kind==='photos'&&k==='catName')return (catById(it.cat)||{}).name||'';
-  if(kind==='photos'&&(k==='archAt'||k==='size')&&!num(it[k]))return '';
+  if(kind==='photos'&&(k==='archAt'||k==='size'||k==='dl')&&!num(it[k]))return '';
   const v=it[k];return v===undefined||v===null?'':v}))];
 }
 function fromRows(kind,rows){
@@ -290,6 +290,7 @@ function render(){
  $('#lead').innerHTML=parts.length?parts.join('；')+'。':'從上方入口進入各系統，或在下方記錄現況、排程與備註。';
 
  renderPhotos();
+ renderRemind();
 }
 
 // ---------- photos ----------
@@ -551,8 +552,8 @@ function saveBlob(blob,name){const a=document.createElement('a');a.href=URL.crea
 const arc=$('#arc');
 let arcDone=null,arcBusy=false; // ids whose originals are in a downloaded ZIP, for the current selection
 function arcSel(){
- const c=$('#arcCat').value,f=$('#arcFrom').value,t=$('#arcTo').value;
- return S.photos.filter(p=>p.cat===c&&!p.arch&&p.file&&(!f||(p.taken||'').slice(0,10)>=f)&&(!t||(p.taken||'').slice(0,10)<=t)).sort((a,b)=>(a.taken||'')<(b.taken||'')?-1:1);
+ const c=$('#arcCat').value,f=$('#arcFrom').value,t=$('#arcTo').value,nw=$('#arcNew').checked;
+ return S.photos.filter(p=>(c==='*'||p.cat===c)&&(!nw||!num(p.dl)||(arcDone&&arcDone.has(p.id)))&&!p.arch&&p.file&&(!f||(p.taken||'').slice(0,10)>=f)&&(!t||(p.taken||'').slice(0,10)<=t)).sort((a,b)=>(a.taken||'')<(b.taken||'')?-1:1);
 }
 function arcRender(){
  const sel=arcSel(),bytes=sel.reduce((a,p)=>a+(num(p.size)||0),0),unknown=sel.filter(p=>!num(p.size)).length;
@@ -567,25 +568,25 @@ function arcRender(){
  if(arcDone&&!same&&ready)$('#arcNote').textContent='範圍改過了：只會刪除已下載到 ZIP 的照片。';
  else if(!$('#arcNote').dataset.keep)$('#arcNote').textContent='';
 }
-function openArc(catId){
- if(!authed()||!sid){needAuth();phMsg('請先登入 Google 才能封存。');return}
- $('#arcCat').innerHTML=sortedCats().map(c=>`<option value="${esc(c.id)}" ${c.id===catId?'selected':''}>${esc(c.name)}</option>`).join('');
- $('#arcFrom').value='';$('#arcTo').value='';$('#arcLoc').value='';$('#arcOk').checked=false;$('#arcHard').checked=false;
+function openArc(catId,opt={}){
+ if(!authed()||!sid){needAuth();phMsg('請先登入 Google 才能下載或封存。');return false}
+ $('#arcCat').innerHTML=`<option value="*" ${catId==='*'?'selected':''}>全部分類</option>`+sortedCats().map(c=>`<option value="${esc(c.id)}" ${c.id===catId?'selected':''}>${esc(c.name)}</option>`).join('');
+ $('#arcFrom').value='';$('#arcTo').value=opt.to||'';$('#arcNew').checked=!!opt.onlyNew;$('#arcLoc').value='';$('#arcOk').checked=false;$('#arcHard').checked=false;
  $('#arcProg').textContent='';$('#arcNote').textContent='';delete $('#arcNote').dataset.keep;arcDone=null;
- arc.showModal();arcRender();
+ arc.showModal();arcRender();return true;
 }
-['#arcCat','#arcFrom','#arcTo','#arcLoc','#arcOk','#arcHard'].forEach(s=>{$(s).addEventListener('input',arcRender);$(s).addEventListener('change',arcRender)});
+['#arcCat','#arcFrom','#arcTo','#arcNew','#arcLoc','#arcOk','#arcHard'].forEach(s=>{$(s).addEventListener('input',arcRender);$(s).addEventListener('change',arcRender)});
 $('#arcCancel').addEventListener('click',()=>{if(!arcBusy)arc.close()});
 arc.addEventListener('cancel',e=>{if(arcBusy)e.preventDefault()});
 $('#arcDl').addEventListener('click',async()=>{
  const sel=arcSel();if(!sel.length||arcBusy)return;
- const cat=catById($('#arcCat').value);arcBusy=true;arcDone=new Set();arcRender();
+ const all=$('#arcCat').value==='*',cat=all?null:catById($('#arcCat').value),cname=p=>(catById(p.cat)||{}).name||'未分類';arcBusy=true;arcDone=new Set();arcRender();
  const fails=[];let part=[],partBytes=0,partNo=0,rows=[];
  const now0=new Date(),stampNow=fmt(now0).replace(/-/g,'')+'_'+pad(now0.getHours())+pad(now0.getMinutes()); // ASCII file name: some browsers drop non-ASCII download names; the category name is the folder inside the ZIP
  const flushPart=last=>{
   if(!part.length)return;partNo++;
   const csv='\ufeff分類,拍攝時間,說明,檔名\n'+rows.map(r=>r.map(csvCell).join(',')).join('\n')+'\n';
-  part.push({name:`${cat.name}/清單.csv`,data:new TextEncoder().encode(csv),date:new Date()});
+  part.push({name:all?'清單.csv':`${cat.name}/清單.csv`,data:new TextEncoder().encode(csv),date:new Date()});
   saveBlob(makeZip(part),`photo-archive_${stampNow}${partNo>1||!last?'_'+partNo:''}.zip`);
   part=[];partBytes=0;rows=[];
  };
@@ -597,14 +598,16 @@ $('#arcDl').addEventListener('click',async()=>{
     const b=await g(`${DRIVE}/${encodeURIComponent(p.file)}?alt=media`,{as:'blob'});
     const data=new Uint8Array(await b.arrayBuffer());
     if(partBytes&&partBytes+data.length>ZIP_PART)flushPart(false);
-    let nm=`${cat.name}/${p.name||p.id+'.jpg'}`,k=2;while(used.has(nm))nm=`${cat.name}/${k++}_${p.name||p.id+'.jpg'}`;used.add(nm);
+    const cn=cname(p);
+    let nm=`${cn}/${p.name||p.id+'.jpg'}`,k=2;while(used.has(nm))nm=`${cn}/${k++}_${p.name||p.id+'.jpg'}`;used.add(nm);
     part.push({name:nm,data,date:takenDate(p.taken)});partBytes+=data.length;
-    rows.push([cat.name,p.taken,p.memo,nm.slice(cat.name.length+1)]);
+    rows.push([cn,p.taken,p.memo,nm.slice(cn.length+1)]);
     arcDone.add(p.id);
    }catch(e){if(e&&e.auth)throw e;fails.push(p.name||p.taken)}
   }
   flushPart(true);
-  $('#arcProg').textContent=`已下載 ${arcDone.size} 張，共 ${partNo} 個 ZIP 檔（檔名 photo-archive_${stampNow}…zip，裡面是「${cat.name}」資料夾）。${fails.length?`${fails.length} 張下載失敗（不會被刪除）：${fails.join('、')}。`:''}請到瀏覽器的下載資料夾確認 ZIP 檔能打開，再移到公司電腦、NAS 或外接硬碟。`;
+  if(arcDone.size){const now=Date.now();S.photos=S.photos.map(x=>arcDone.has(x.id)?{...x,dl:now,updated:now}:x);mark('photos');render()}
+  $('#arcProg').textContent=`已下載 ${arcDone.size} 張，共 ${partNo} 個 ZIP 檔（檔名 photo-archive_${stampNow}…zip，裡面${all?'依分類分資料夾':`是「${cat.name}」資料夾`}）。${fails.length?`${fails.length} 張下載失敗（不會被刪除）：${fails.join('、')}。`:''}請到瀏覽器的下載資料夾確認 ZIP 檔能打開，再移到公司電腦、NAS 或外接硬碟。`;
  }catch(e){onErr(e);$('#arcProg').textContent='Google 連線中斷，請重新連線後再下載一次。';arcDone=null}
  finally{arcBusy=false;arcRender()}
 });
@@ -633,19 +636,55 @@ $('#arcFrm').addEventListener('submit',async e=>{
  }
 });
 
+// ---------- monthly download reminder ----------
+// From the chosen day each month, photos taken before that month that were never downloaded
+// to a ZIP are counted; a banner asks to download them until none are left or it is put off.
+const remDay=()=>Math.min(28,Math.max(1,parseInt(S.cfg.remindDay,10)||1));
+const ymOf=d=>d.getFullYear()+'-'+pad(d.getMonth()+1);
+function remindInfo(){
+ const d=new Date(),day=remDay();
+ const due=d.getDate()>=day?new Date(d.getFullYear(),d.getMonth(),1):new Date(d.getFullYear(),d.getMonth()-1,1);
+ const cut=fmt(due); // photos taken before the first day of the due month
+ const pend=S.photos.filter(p=>!p.arch&&p.file&&!num(p.dl)&&(p.taken||'').slice(0,10)<cut);
+ const allNew=S.photos.filter(p=>!p.arch&&p.file&&!num(p.dl));
+ return {day,month:ymOf(due),cut,pend,allNew,bytes:pend.reduce((a,p)=>a+(num(p.size)||0),0)};
+}
+function renderRemind(){
+ const r=remindInfo(),off=S.cfg.remindOff==='1';
+ const show=!off&&r.pend.length&&S.cfg.remindSkip!==r.month&&lsGet(LS+'.rsnooze')!==today();
+ const el=$('#rbar');el.hidden=!show;
+ if(show){
+  const [y,m]=r.cut.split('-');
+  $('#rmsg').innerHTML=`<b>每月照片下載提醒</b>：${Number(y)}/${Number(m)}/1 以前拍的照片有 <b>${r.pend.length} 張</b>${r.bytes?`（約 ${mb(r.bytes)}）`:''}還沒下載備份。`;
+ }
+ const last=S.photos.reduce((a,p)=>Math.max(a,num(p.dl)||0),0);
+ $('#phRem').innerHTML=`<span>${off?'每月下載提醒已關閉':`每月 ${r.day} 日提醒下載照片備份`}</span><span>尚未下載備份 ${r.allNew.length} 張${last?` · 上次下載 ${fmt(new Date(last)).replace(/-/g,'/')}`:''}</span>${r.allNew.length?`<button type="button" data-rem="all">下載未備份照片…</button>`:''}<button type="button" data-rem="set">提醒設定</button>`;
+}
+function lastDayBefore(cut){const d=parse(cut);d.setDate(d.getDate()-1);return fmt(d)}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-rem]');if(!b)return;
+ const a=b.dataset.rem,r=remindInfo();
+ if(a==='go'){if(openArc('*',{to:lastDayBefore(r.cut),onlyNew:true})===false)toast('請先按上方「用 Google 登入」再下載',false)}
+ else if(a==='all'){if(openArc('*',{onlyNew:true})===false)toast('請先按上方「用 Google 登入」再下載',false)}
+ else if(a==='later'){lsSet(LS+'.rsnooze',today());render();toast('明天再提醒你',false)}
+ else if(a==='skip'){S.cfg={...S.cfg,remindSkip:r.month};mark('cfg');render();toast(`這個月不再提醒，下個月 ${r.day} 日再提醒`,false)}
+ else if(a==='set')openDlg('rem');
+});
+
 // ---------- edit dialog ----------
 const dlg=$('#dlg');
 const dtIn=s=>(s||'').replace(' ','T');
 function fieldsOf(kind,item){
  if(kind==='cfg')return [['title','名稱','text',1]];
+ if(kind==='rem')return [['remindDay','每月提醒日（1～28 日）','number',1],['remindOn','開啟每月下載提醒','check']];
  if(kind==='photos'&&item&&item.arch)return [...KINDS.photos.f,['arch','原圖封存位置','text',1]];
  return KINDS[kind].f;
 }
 function openDlg(kind,item){
  editing={kind,item:item||null};
- const K={t:kind==='cfg'?'工作站名稱':KINDS[kind].t,f:fieldsOf(kind,item)};
- $('#dlgT').textContent=kind==='cfg'?'修改工作站名稱':(item?'編輯':'新增')+K.t;
- const v=item||(kind==='cfg'?S.cfg:{});
+ const K={t:kind==='cfg'?'工作站名稱':kind==='rem'?'下載提醒':KINDS[kind].t,f:fieldsOf(kind,item)};
+ $('#dlgT').textContent=kind==='cfg'?'修改工作站名稱':kind==='rem'?'每月照片下載提醒':(item?'編輯':'新增')+K.t;
+ const v=kind==='rem'?{remindDay:remDay(),remindOn:S.cfg.remindOff!=='1'}:item||(kind==='cfg'?S.cfg:{});
  $('#fields').innerHTML=K.f.map(([k,l,t,req])=>{
   const val=v[k]??(kind==='sched'&&k==='date'&&!item?today():'');
   if(t==='check')return `<label class="cb"><input type="checkbox" id="f_${k}" ${val?'checked':''}> ${l}</label>`;
@@ -654,7 +693,7 @@ function openDlg(kind,item){
   if(t==='datetime')return `<label>${l}<input class="f" id="f_${k}" type="datetime-local" ${req?'required':''} value="${esc(dtIn(val))}"></label>`;
   return `<label>${l}<input class="f" id="f_${k}" type="${t==='number'?'number':t==='date'?'date':t==='url'?'url':'text'}" ${t==='number'?'min="0" step="any" inputmode="decimal"':''} ${req?'required':''} maxlength="300" value="${esc(val)}" autocomplete="off"></label>`;
  }).join('')+(kind==='photos'&&item&&!item.arch?`<a href="https://drive.google.com/file/d/${encodeURIComponent(item.file)}/view" target="_blank" rel="noopener" style="color:var(--brick);font-weight:600">在雲端硬碟開啟原圖 →</a>`:'');
- $('#delBtn').hidden=!item||kind==='cfg';$('#delBtn').textContent=kind==='photos'?'刪除照片':kind==='pcats'?'刪除分類':'刪除';$('#err').hidden=true;
+ $('#delBtn').hidden=!item||kind==='cfg'||kind==='rem';$('#delBtn').textContent=kind==='photos'?'刪除照片':kind==='pcats'?'刪除分類':'刪除';$('#err').hidden=true;
  dlg.showModal();const first=$('#fields .f');if(first)first.focus();
 }
 const showErr=s=>{$('#err').textContent=s;$('#err').hidden=false};
@@ -668,6 +707,7 @@ $('#frm').addEventListener('submit',e=>{
  if(kind==='pcats'&&S.pcats.some(c=>c.name===o.name&&(!item||c.id!==item.id)))return showErr('已有同名分類');
  dlg.close();
  if(kind==='cfg'){S.cfg={...S.cfg,title:o.title||'亞灣工作站'};mark('cfg');render();return}
+ if(kind==='rem'){S.cfg={...S.cfg,remindDay:String(Math.min(28,Math.max(1,Math.round(o.remindDay)||1))),remindOff:o.remindOn?'0':'1'};mark('cfg');render();return}
  const now=Date.now();
  if(kind==='pcats'&&!item&&!o.order)o.order=Math.max(0,...S.pcats.map(c=>num(c.order)))+1;
  const n=item?{...item,...o,updated:now}:{id:uid(),created:now,updated:now,...o};

@@ -115,6 +115,11 @@ textarea.f{min-height:84px;resize:vertical}
 .gbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--brick);padding:10px 14px;margin-bottom:16px;font-size:15px}
 .gbar.ok{border-left-color:var(--ok)}
 .gbar a{color:var(--brick);font-weight:600}
+.rbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--brick);padding:10px 14px;margin-bottom:16px;font-size:15px}
+.rbar .racts{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+.rbar .lk{border:0;background:none;text-decoration:underline;min-height:40px;padding:0 2px;font-size:14px}
+.prem{display:flex;flex-wrap:wrap;gap:2px 14px;align-items:center;font-size:13.5px;color:var(--mute);margin:-6px 0 10px}
+.prem button{border:0;background:none;text-decoration:underline;color:var(--ink);min-height:36px;padding:0;font-size:13.5px}
 .gbtn{min-height:44px;padding:0 16px;border:1px solid var(--rule);background:var(--rule);color:var(--panel);font-weight:700}
 /* photos */
 .photos{padding:0 18px 22px}
@@ -182,6 +187,7 @@ button.pim{border:0;padding:0;width:100%;position:relative;cursor:pointer}
 </header>
 
 <div class="wrap"><div class="gbar" id="gbar"><span id="gmsg">尚未連線 Google 雲端硬碟，資料暫存在此瀏覽器。</span><span><a id="sheetLink" href="#" target="_blank" rel="noopener" hidden>開啟資料試算表 →</a> <button class="gbtn" id="loginBtn" type="button">用 Google 登入</button></span></div></div>
+<div class="wrap"><div class="rbar" id="rbar" role="status" hidden><span id="rmsg"></span><span class="racts"><button class="gbtn" type="button" data-rem="go">現在下載</button><button class="lk" type="button" data-rem="later">明天再提醒</button><button class="lk" type="button" data-rem="skip">這個月先不用</button><button class="lk" type="button" data-rem="set">提醒設定</button></span></div></div>
 <nav class="wrap launch" id="launch" aria-label="系統入口"></nav>
 
 <main class="wrap">
@@ -221,6 +227,7 @@ button.pim{border:0;padding:0;width:100%;position:relative;cursor:pointer}
    </div>
   </div>
   <div class="pquota" id="phQuota" hidden></div>
+  <div class="prem" id="phRem"></div>
   <div class="ptabs" id="ptabs" aria-label="照片分類"></div>
   <p class="phmsg" id="phMsg" role="status" hidden></p>
   <div id="pgrid"></div>
@@ -256,10 +263,11 @@ button.pim{border:0;padding:0;width:100%;position:relative;cursor:pointer}
 </dialog>
 <dialog id="arc">
  <form id="arcFrm">
-  <h3>封存原圖</h3>
-  <p style="margin:0;font-size:14px">把原圖下載成 ZIP 存到公司電腦、NAS 或外接硬碟，再從雲端硬碟刪除原圖。工作站保留縮圖、拍攝時間與說明，並記下原圖存放位置。建議在電腦上操作。</p>
+  <h3>下載 / 封存原圖</h3>
+  <p style="margin:0;font-size:14px">只想備份：做完第 1 步即可。要釋放空間：把原圖下載成 ZIP 存到公司電腦、NAS 或外接硬碟，再從雲端硬碟刪除原圖。工作站保留縮圖、拍攝時間與說明，並記下原圖存放位置。建議在電腦上操作。</p>
   <label>分類<select class="f" id="arcCat"></select></label>
   <div class="row2"><label>拍攝日期 從<input class="f" type="date" id="arcFrom"></label><label>到<input class="f" type="date" id="arcTo"></label></div>
+  <label class="cb"><input type="checkbox" id="arcNew"> 只含還沒下載備份過的照片</label>
   <p id="arcInfo" style="margin:0;font-size:14px;font-weight:600"></p>
   <button class="btn pri" id="arcDl" type="button">1. 下載 ZIP</button>
   <p id="arcProg" role="status"></p>
