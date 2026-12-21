@@ -7,26 +7,29 @@ const SYSTEMS=[
 ];
 const KINDS={
  stats:{t:'統計項目',f:[['name','項目名稱','text',1],['done','已完成','number'],['total','總數','number'],['unit','單位','text'],['memo','說明 / 資料來源','text']]},
- sched:{t:'排程事項',f:[['title','事項','text',1],['date','日期','date'],['who','負責 / 地點','text'],['memo','備註','textarea'],['done','已完成','check']]},
+ sched:{t:'排程事項',f:[['title','事項','text',1],['date','日期','date'],['time','時間（可空白）','time'],['who','負責 / 地點','text'],['memo','備註','textarea'],['done','已完成','check']]},
  notes:{t:'備註',f:[['title','標題','text',1],['cat','分類','select'],['body','內容','textarea'],['url','參考連結（https://）','url'],['pin','置頂','check']]},
  ncats:{t:'備註分類',f:[['name','分類名稱','text',1],['order','排序（數字小的排前面）','number']]},
  links:{t:'入口連結',f:[['name','名稱','text',1],['url','網址（https://）','url',1],['desc','說明','text']]},
  pcats:{t:'照片分類',f:[['name','分類名稱','text',1],['order','排序（數字小的排前面）','number']]},
- photos:{t:'照片',f:[['taken','拍攝時間','datetime',1],['cat','分類','select'],['memo','說明','textarea']]}
+ photos:{t:'照片',f:[['taken','拍攝時間','datetime',1],['cat','分類','select'],['memo','說明','textarea']]},
+ labor:{t:'點工紀錄',f:[['date','日期','date',1],['trade','工種','list',1],['qty','人數（工，可填 0.5）','number',1],['ot','加班時數（每人）','number'],['task','工作內容 / 地點','textarea'],['party','需求 / 扣款對象','list'],['memo','備註','text']]}
 };
-const LIST=['stats','sched','notes','ncats','links','pcats','photos'];
+const LIST=['stats','sched','notes','ncats','links','pcats','photos','labor'];
 // Sheet layout: one tab per kind, header row = Chinese labels, one item per row.
-const TAB={stats:'現況統計',sched:'事項排程',notes:'參考備註',ncats:'備註分類',links:'入口連結',pcats:'照片分類',photos:'現場照片',cfg:'設定'};
+const TAB={stats:'現況統計',sched:'事項排程',notes:'參考備註',ncats:'備註分類',links:'入口連結',pcats:'照片分類',photos:'現場照片',labor:'點工紀錄',cfg:'設定'};
 const COLS={
  stats:[['id','ID'],['name','項目名稱'],['done','已完成'],['total','總數'],['unit','單位'],['memo','說明'],['created','建立時間'],['updated','更新時間']],
- sched:[['id','ID'],['title','事項'],['date','日期'],['who','負責/地點'],['memo','備註'],['done','已完成'],['created','建立時間'],['updated','更新時間']],
+ sched:[['id','ID'],['title','事項'],['date','日期'],['who','負責/地點'],['memo','備註'],['done','已完成'],['created','建立時間'],['updated','更新時間'],['time','時間']],
  notes:[['id','ID'],['catName','分類'],['title','標題'],['body','內容'],['url','連結'],['pin','置頂'],['cat','分類ID'],['created','建立時間'],['updated','更新時間']],
  ncats:[['id','ID'],['name','分類名稱'],['order','排序'],['created','建立時間'],['updated','更新時間']],
  links:[['id','ID'],['name','名稱'],['url','網址'],['desc','說明'],['created','建立時間'],['updated','更新時間']],
  pcats:[['id','ID'],['name','分類名稱'],['order','排序'],['folder','資料夾ID'],['created','建立時間'],['updated','更新時間']],
- photos:[['id','ID'],['catName','分類'],['taken','拍攝時間'],['memo','說明'],['name','檔名'],['cat','分類ID'],['file','檔案ID'],['thumb','縮圖ID'],['size','大小(bytes)'],['arch','封存位置'],['archAt','封存時間'],['dl','下載備份時間'],['created','建立時間'],['updated','更新時間']]
+ photos:[['id','ID'],['catName','分類'],['taken','拍攝時間'],['memo','說明'],['name','檔名'],['cat','分類ID'],['file','檔案ID'],['thumb','縮圖ID'],['size','大小(bytes)'],['arch','封存位置'],['archAt','封存時間'],['dl','下載備份時間'],['created','建立時間'],['updated','更新時間']],
+ labor:[['id','ID'],['date','日期'],['trade','工種'],['qty','人數(工)'],['ot','加班時數(每人)'],['task','工作內容/地點'],['party','需求/扣款對象'],['memo','備註'],['created','建立時間'],['updated','更新時間']]
 };
-const BOOL={sched:['done'],notes:['pin']},NUM={stats:['done','total'],ncats:['order'],pcats:['order'],photos:['size','archAt','dl']};
+const BOOL={sched:['done'],notes:['pin']},NUM={stats:['done','total'],ncats:['order'],pcats:['order'],photos:['size','archAt','dl'],labor:['qty','ot']};
+const DEF_TRADES=['點工','粗工','打石工','泥作','洗孔'],DEF_PARTIES=['永青','扣景觀','扣泥作','扣石材','扣水電'];
 const DEF_NCATS=['水電工程','請款備註'];
 const DEF_CATS=['景觀北側','景觀東側','景觀西側','景觀外廊','景觀中庭','5G桌交缺失'];
 const SCOPE='https://www.googleapis.com/auth/drive.file';
@@ -63,7 +66,7 @@ function normTaken(v){
 // ---------- state ----------
 const defCats=()=>DEF_CATS.map((name,i)=>({id:'pc'+(i+1),name,order:i+1,folder:'',created:i+1,updated:i+1}));
 const defNcats=()=>DEF_NCATS.map((name,i)=>({id:'nc'+(i+1),name,order:i+1,created:i+1,updated:i+1}));
-let S={stats:[],sched:[],notes:[],ncats:defNcats(),links:[],pcats:defCats(),photos:[],cfg:{title:'亞灣工作站'}};
+let S={stats:[],sched:[],notes:[],ncats:defNcats(),links:[],pcats:defCats(),photos:[],labor:[],cfg:{title:'亞灣工作站'}};
 let view='open',editing=null,lastDel=null,nfilter='all';
 let token=null,tokenExp=0,tokenClient=null,sid=null,online=false;
 const dirty=new Set();
@@ -117,9 +120,10 @@ function fromRows(kind,rows){
   for(const k of BOOL[kind]||[])o[k]=truthy(o[k]);
   for(const k of NUM[kind]||[])o[k]=num(o[k]);
   for(const k of ['created','updated'])o[k]=Number(o[k])||0;
-  if(kind==='sched'&&typeof o.date==='number'){const d=serial(o.date);o.date=d.getUTCFullYear()+'-'+pad(d.getUTCMonth()+1)+'-'+pad(d.getUTCDate())}
-  if(kind==='sched'&&o.date&&!isDate(o.date))o.date=String(o.date).replace(/\//g,'-').replace(/-(\d)(?=-|$)/g,'-0$1');
-  if(kind==='sched'&&!isDate(o.date))o.date='';
+  if((kind==='sched'||kind==='labor')&&typeof o.date==='number'){const d=serial(o.date);o.date=d.getUTCFullYear()+'-'+pad(d.getUTCMonth()+1)+'-'+pad(d.getUTCDate())}
+  if((kind==='sched'||kind==='labor')&&o.date&&!isDate(o.date))o.date=String(o.date).replace(/\//g,'-').replace(/-(\d)(?=-|$)/g,'-0$1');
+  if((kind==='sched'||kind==='labor')&&!isDate(o.date))o.date='';
+  if(kind==='sched')o.time=normTime(o.time);
   if(kind==='photos')o.taken=normTaken(o.taken);
   for(const k of Object.keys(o))if(typeof o[k]==='number'&&!keepNum.includes(k))o[k]=String(o[k]);
   out.push(o);
@@ -246,10 +250,17 @@ function dueInfo(d,done){
  if(n===1)return{c:'',s:md+' 明天'};
  return{c:'',s:md+(n<=14?' · '+n+' 天後':'')};
 }
+function normTime(v){
+ if(typeof v==='number'&&v>=0){const m=Math.round((v%1)*1440)%1440;return pad(Math.floor(m/60))+':'+pad(m%60)}
+ const t=String(v??'').trim().replace('：',':').match(/^(\d{1,2})[:.](\d{2})/);
+ return t&&+t[1]<24&&+t[2]<60?pad(+t[1])+':'+t[2]:'';
+}
 function sortSched(a,b){
  if(!!a.done!==!!b.done)return a.done?1:-1;
  const x=a.date||'9999',y=b.date||'9999';
  if(x!==y)return x<y?-1:1;
+ const p=a.time||'99:99',q=b.time||'99:99';
+ if(p!==q)return p<q?-1:1;
  return (a.created||0)-(b.created||0);
 }
 function render(){
@@ -276,14 +287,16 @@ function render(){
 
  for(const b of $('#views').children)b.setAttribute('aria-pressed',b.dataset.v===view);
  const all=S.sched.slice().sort(sortSched);
- const shown=all.filter(x=>view==='all'?true:view==='open'?!x.done:(!x.done&&x.date&&diff(x.date,td)<=7));
+ const inToday=x=>x.date===td||(!x.done&&x.date&&x.date<td);
+ const shown=all.filter(x=>view==='all'?true:view==='open'?!x.done:view==='today'?inToday(x):(!x.done&&x.date&&diff(x.date,td)<=7));
  $('#sched').innerHTML=shown.length?shown.map(x=>{const di=dueInfo(x.date,x.done);return `<li class="${x.done?'done':''}">
    <button class="ck" data-ck="${esc(x.id)}" type="button" aria-label="${x.done?'標為未完成':'標為完成'}：${esc(x.title)}"></button>
    <button class="tt" data-ed="sched" data-id="${esc(x.id)}" type="button">${esc(x.title)}</button>
-   ${(di||x.who||x.memo)?`<div class="mt">${di?`<span class="due ${di.c}">${esc(di.s)}</span>`:''}${x.who?`<span>${esc(x.who)}</span>`:''}${x.memo?`<span>${esc(x.memo)}</span>`:''}</div>`:''}
-  </li>`}).join(''):`<li class="empty">${S.sched.length?'這個範圍沒有事項':'尚無排程。新增第一件事項，日期到了會標示今天或逾期。'}</li>`;
+   ${(di||x.time||x.who||x.memo)?`<div class="mt">${di?`<span class="due ${di.c}">${esc(di.s)}${x.time?' '+esc(x.time):''}</span>`:x.time?`<span class="due">${esc(x.time)}</span>`:''}${x.who?`<span>${esc(x.who)}</span>`:''}${x.memo?`<span>${esc(x.memo)}</span>`:''}</div>`:''}
+  </li>`}).join(''):`<li class="empty">${S.sched.length?(view==='today'?'今天沒有排程事項':'這個範圍沒有事項'):'尚無排程。新增第一件事項，日期到了會標示今天或逾期。'}</li>`;
  const open=all.filter(x=>!x.done),late=open.filter(x=>x.date&&x.date<td).length,dueT=open.filter(x=>x.date===td).length;
- $('#scSum').textContent=S.sched.length?`未完成 ${open.length}${late?` · 逾期 ${late}`:''}`:'';
+ $('#scSum').textContent=S.sched.length?`未完成 ${open.length}${dueT?` · 今天 ${dueT}`:''}${late?` · 逾期 ${late}`:''}`:'';
+ for(const b of $('#views').children)if(b.dataset.v==='today')b.textContent=dueT+late?`今天 ${dueT+late}`:'今天';
 
  const nt=S.notes.slice().sort((a,b)=>(!!b.pin-!!a.pin)||((b.updated||0)-(a.updated||0)));
  const ncs=sortedNcats(),orphan=x=>!ncatById(x.cat),nOrph=nt.filter(orphan).length;
@@ -306,9 +319,40 @@ function render(){
  if(lowest)parts.push(`進度最落後：${esc(lowest.name)}（${num(lowest.done)} / ${num(lowest.total)}）`);
  $('#lead').innerHTML=parts.length?parts.join('；')+'。':'從上方入口進入各系統，或在下方記錄現況、排程與備註。';
 
+ renderLabor();
  renderPhotos();
  renderRemind();
 }
+
+// ---------- 點工紀錄 ----------
+// One row per trade per day (e.g. 粗工 ×2 扣景觀). The month view groups rows by day and totals
+// 工 and overtime by trade and by who pays, for 扣款 and 請款.
+let lmonth=lsGet(LS+'.lm')||today().slice(0,7),lastLaborDate='';
+const fq=n=>String(Math.round(num(n)*100)/100);
+function laborLine(x){return `${x.task?x.task+' ':''}${x.trade||'點工'}*${fq(x.qty)}${x.party?`（${x.party}）`:''}${num(x.ot)?`，加班 ${fq(x.ot)} 小時`:''}${x.memo?`［${x.memo}］`:''}`}
+function renderLabor(){
+ const [y,m]=lmonth.split('-').map(Number);
+ $('#lMonth').textContent=`${y} 年 ${m} 月`;
+ const rows=S.labor.filter(x=>(x.date||'').slice(0,7)===lmonth).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.created||0)-(b.created||0));
+ const tot=rows.reduce((a,x)=>a+num(x.qty),0),otH=rows.reduce((a,x)=>a+num(x.qty)*num(x.ot),0);
+ $('#lSum').textContent=S.labor.length?`本月 ${fq(tot)} 工${otH?` · 加班 ${fq(otH)} 工時`:''}`:'';
+ const days=[];for(const x of rows){const l=days[days.length-1];if(l&&l.d===x.date)l.items.push(x);else days.push({d:x.date,items:[x]})}
+ $('#lList').innerHTML=days.length?days.map(dy=>`<div class="lday"><h3>${dy.d.slice(5).replace('-','/')}（${WD[parse(dy.d).getDay()]}）<small>${fq(dy.items.reduce((a,x)=>a+num(x.qty),0))} 工</small><button type="button" class="ladd" data-ladd="${esc(dy.d)}" aria-label="${esc(dy.d)} 再加一筆">＋ 同日</button></h3><ul>${dy.items.map(x=>`<li><button type="button" class="lrow" data-ed="labor" data-id="${esc(x.id)}"><b>${esc(x.trade||'點工')} ×${fq(x.qty)}</b>${num(x.ot)?`<span class="lot">加班 ${fq(x.ot)} 小時</span>`:''}${x.party?`<span class="lp">${esc(x.party)}</span>`:''}${x.task?`<span class="lt">${esc(x.task)}</span>`:''}${x.memo?`<span class="lm">${esc(x.memo)}</span>`:''}</button></li>`).join('')}</ul></div>`).join(''):`<p class="empty">${y} 年 ${m} 月還沒有點工紀錄。按「＋ 新增點工」，一天有多種工種就分多筆記（例如 打石工 ×1、粗工 ×2）。</p>`;
+ const group=key=>{const g=new Map();for(const x of rows){const k=key(x)||'（未填）';const v=g.get(k)||{q:0,o:0};v.q+=num(x.qty);v.o+=num(x.qty)*num(x.ot);g.set(k,v)}return [...g].sort((a,b)=>b[1].q-a[1].q)};
+ const tbl=(title,arr)=>`<table class="ltab"><caption>${title}</caption><thead><tr><th scope="col">${title.slice(1)}</th><th scope="col">工</th><th scope="col">加班工時</th></tr></thead><tbody>${arr.map(([k,v])=>`<tr><th scope="row">${esc(k)}</th><td>${fq(v.q)}</td><td>${v.o?fq(v.o):'—'}</td></tr>`).join('')}</tbody><tfoot><tr><th scope="row">合計</th><td>${fq(tot)}</td><td>${otH?fq(otH):'—'}</td></tr></tfoot></table>`;
+ $('#lStat').innerHTML=rows.length?tbl('依工種',group(x=>x.trade))+tbl('依對象',group(x=>x.party)):'';
+ $('#lCopy').disabled=!rows.length;
+}
+function laborText(){
+ const rows=S.labor.filter(x=>(x.date||'').slice(0,7)===lmonth).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.created||0)-(b.created||0));
+ const by=new Map();for(const x of rows){if(!by.has(x.date))by.set(x.date,[]);by.get(x.date).push(x)}
+ return [...by].map(([d,xs])=>`${d.slice(5).replace('-','/')}(${WD[parse(d).getDay()]})：${xs.map(laborLine).join('、')}`).join('\n');
+}
+const shiftMonth=n=>{const [y,m]=lmonth.split('-').map(Number);const d=new Date(y,m-1+n,1);lmonth=ymOf(d);lsSet(LS+'.lm',lmonth);render()};
+$('#lPrev').addEventListener('click',()=>shiftMonth(-1));
+$('#lNext').addEventListener('click',()=>shiftMonth(1));
+$('#lCopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(laborText());toast('已複製本月點工文字，可貼到 LINE 或報表',false)}catch(_){toast('無法存取剪貼簿',false)}});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-ladd]');if(b){lastLaborDate=b.dataset.ladd;openDlg('labor')}});
 
 // ---------- photos ----------
 // Files go to Drive: <station>照片/<分類>/YYYYMMDD_HHMM_name, small previews to <station>照片/_縮圖.
@@ -703,12 +747,13 @@ function openDlg(kind,item){
  $('#dlgT').textContent=kind==='cfg'?'修改工作站名稱':kind==='rem'?'每月照片下載提醒':(item?'編輯':'新增')+K.t;
  const v=kind==='rem'?{remindDay:remDay(),remindOn:S.cfg.remindOff!=='1'}:item||(kind==='cfg'?S.cfg:{});
  $('#fields').innerHTML=K.f.map(([k,l,t,req])=>{
-  const val=v[k]??(kind==='sched'&&k==='date'&&!item?today():kind==='notes'&&k==='cat'&&!item&&ncatById(nfilter)?nfilter:'');
+  const val=v[k]??(kind==='sched'&&k==='date'&&!item?today():kind==='labor'&&k==='date'&&!item?(lastLaborDate||(today().slice(0,7)===lmonth?today():lmonth+'-01')):kind==='labor'&&k==='qty'&&!item?1:kind==='notes'&&k==='cat'&&!item&&ncatById(nfilter)?nfilter:'');
   if(t==='check')return `<label class="cb"><input type="checkbox" id="f_${k}" ${val?'checked':''}> ${l}</label>`;
   if(t==='textarea')return `<label>${l}<textarea class="f" id="f_${k}" maxlength="2000">${esc(val)}</textarea></label>`;
   if(t==='select'){const opts=kind==='notes'?[{id:'',name:'未分類'},...sortedNcats()]:sortedCats();return `<label>${l}<select class="f" id="f_${k}">${opts.map(c=>`<option value="${esc(c.id)}" ${c.id===(ncatById(val)||kind!=='notes'?val:'')?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label>`}
+  if(t==='list'){const base=k==='trade'?DEF_TRADES:DEF_PARTIES;const seen=[...new Set([...base,...S.labor.map(x=>x[k]).filter(Boolean)])];return `<label>${l}<input class="f" id="f_${k}" list="dl_${k}" ${req?'required':''} maxlength="100" value="${esc(val)}" autocomplete="off"><datalist id="dl_${k}">${seen.map(x=>`<option value="${esc(x)}">`).join('')}</datalist></label>`}
   if(t==='datetime')return `<label>${l}<input class="f" id="f_${k}" type="datetime-local" ${req?'required':''} value="${esc(dtIn(val))}"></label>`;
-  return `<label>${l}<input class="f" id="f_${k}" type="${t==='number'?'number':t==='date'?'date':t==='url'?'url':'text'}" ${t==='number'?'min="0" step="any" inputmode="decimal"':''} ${req?'required':''} maxlength="300" value="${esc(val)}" autocomplete="off"></label>`;
+  return `<label>${l}<input class="f" id="f_${k}" type="${t==='number'?'number':t==='date'?'date':t==='time'?'time':t==='url'?'url':'text'}" ${t==='number'?'min="0" step="any" inputmode="decimal"':''} ${req?'required':''} maxlength="300" value="${esc(val)}" autocomplete="off"></label>`;
  }).join('')+(kind==='photos'&&item&&!item.arch?`<a href="https://drive.google.com/file/d/${encodeURIComponent(item.file)}/view" target="_blank" rel="noopener" style="color:var(--brick);font-weight:600">在雲端硬碟開啟原圖 →</a>`:'');
  $('#delBtn').hidden=!item||kind==='cfg'||kind==='rem';$('#delBtn').textContent=kind==='photos'?'刪除照片':kind==='pcats'||kind==='ncats'?'刪除分類':'刪除';$('#err').hidden=true;
  dlg.showModal();const first=$('#fields .f');if(first)first.focus();
@@ -732,6 +777,7 @@ $('#frm').addEventListener('submit',e=>{
  if(i<0)S[kind].push(n);else S[kind][i]=n;
  mark(kind);
  if(kind==='pcats'){if(!item)pcat=n.id,lsSet(LS+'.pcat',pcat);else if(item.name!==n.name){mark('photos');renameFolder(n)}}
+ if(kind==='labor'){lastLaborDate=n.date;if(n.date&&n.date.slice(0,7)!==lmonth){lmonth=n.date.slice(0,7);lsSet(LS+'.lm',lmonth)}}
  if(kind==='ncats'){if(!item){nfilter=n.id;lsSet(LS+'.nf',nfilter)}else if(item.name!==n.name)mark('notes')}
  if(kind==='photos'&&item&&item.cat!==n.cat&&!n.arch){const to=catById(n.cat);if(to)movePhoto(n,catById(item.cat),to)}
  render();
@@ -745,7 +791,7 @@ $('#delBtn').addEventListener('click',()=>{
  if(kind==='ncats'){const now=Date.now();S.notes=S.notes.map(x=>x.cat===item.id?(moved.push(x.id),{...x,cat:'',updated:now}):x);if(moved.length)mark('notes')}
  S[kind]=S[kind].filter(x=>x.id!==item.id);markGone(kind,item.id);mark(kind);lastDel={kind,item,moved};
  if(kind==='photos')trashFiles(item,true);
- render();toast(kind==='photos'?'已刪除照片（雲端硬碟檔案移到垃圾桶）':'已刪除「'+(item.name||item.title)+'」'+(moved.length?`，${moved.length} 則備註改為未分類`:''),true);
+ render();toast(kind==='photos'?'已刪除照片（雲端硬碟檔案移到垃圾桶）':kind==='labor'?`已刪除 ${item.date} ${item.trade}×${fq(item.qty)}`:'已刪除「'+(item.name||item.title)+'」'+(moved.length?`，${moved.length} 則備註改為未分類`:''),true);
 });
 
 // ---------- import ----------
@@ -797,7 +843,7 @@ document.addEventListener('click',e=>{
 });
 $('#views').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;view=b.dataset.v;lsSet(LS+'.view',view);render()});
 $('#renameBtn').addEventListener('click',()=>openDlg('cfg',S.cfg));
-$('#copyBtn').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(JSON.stringify({stats:S.stats,sched:S.sched,notes:S.notes,ncats:S.ncats,links:S.links,pcats:S.pcats,photos:S.photos,cfg:{title:S.cfg.title}},null,1));toast('已複製 JSON 備份',false)}catch(_){toast('無法存取剪貼簿',false)}});
+$('#copyBtn').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(JSON.stringify({stats:S.stats,sched:S.sched,notes:S.notes,ncats:S.ncats,links:S.links,pcats:S.pcats,photos:S.photos,labor:S.labor,cfg:{title:S.cfg.title}},null,1));toast('已複製 JSON 備份',false)}catch(_){toast('無法存取剪貼簿',false)}});
 
 // pick up edits made directly in the spreadsheet or on another device
 setInterval(()=>{if(document.visibilityState==='visible'&&authed()&&!dlg.open&&!imp.open&&!dirty.size&&!uploading)load();else if(!dlg.open)render()},60000);
