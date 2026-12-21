@@ -13,11 +13,12 @@ const KINDS={
  links:{t:'入口連結',f:[['name','名稱','text',1],['url','網址（https://）','url',1],['desc','說明','text']]},
  pcats:{t:'照片分類',f:[['name','分類名稱','text',1],['order','排序（數字小的排前面）','number']]},
  photos:{t:'照片',f:[['taken','拍攝時間','datetime',1],['cat','分類','select'],['memo','說明','textarea']]},
+ files:{t:'檔案位置',f:[['name','檔案名稱 / 用途','text',1],['type','類別','list'],['path','資料夾路徑（例：D:\\亞灣\\數量計算）','text',1],['fname','檔名（例：景觀數量計算.xlsx，可空白）','text'],['ver','版次 / 更新日期','text'],['url','雲端連結（https://，可空白）','url'],['memo','備註','textarea']]},
  labor:{t:'點工紀錄',f:[['date','日期','date',1],['trade','工種','list',1],['qty','人數（工，可填 0.5）','number',1],['ot','加班時數（每人）','number'],['task','工作內容 / 地點','textarea'],['party','需求 / 扣款對象','list'],['memo','備註','text']]}
 };
-const LIST=['stats','sched','notes','ncats','links','pcats','photos','labor'];
+const LIST=['stats','sched','notes','ncats','links','pcats','photos','labor','files'];
 // Sheet layout: one tab per kind, header row = Chinese labels, one item per row.
-const TAB={stats:'現況統計',sched:'事項排程',notes:'參考備註',ncats:'備註分類',links:'入口連結',pcats:'照片分類',photos:'現場照片',labor:'點工紀錄',cfg:'設定'};
+const TAB={stats:'現況統計',sched:'事項排程',notes:'參考備註',ncats:'備註分類',links:'入口連結',pcats:'照片分類',photos:'現場照片',labor:'點工紀錄',files:'檔案位置',cfg:'設定'};
 const COLS={
  stats:[['id','ID'],['name','項目名稱'],['done','已完成'],['total','總數'],['unit','單位'],['memo','說明'],['created','建立時間'],['updated','更新時間']],
  sched:[['id','ID'],['title','事項'],['date','日期'],['who','負責/地點'],['memo','備註'],['done','已完成'],['created','建立時間'],['updated','更新時間'],['time','時間']],
@@ -26,10 +27,12 @@ const COLS={
  links:[['id','ID'],['name','名稱'],['url','網址'],['desc','說明'],['created','建立時間'],['updated','更新時間']],
  pcats:[['id','ID'],['name','分類名稱'],['order','排序'],['folder','資料夾ID'],['created','建立時間'],['updated','更新時間']],
  photos:[['id','ID'],['catName','分類'],['taken','拍攝時間'],['memo','說明'],['name','檔名'],['cat','分類ID'],['file','檔案ID'],['thumb','縮圖ID'],['size','大小(bytes)'],['arch','封存位置'],['archAt','封存時間'],['dl','下載備份時間'],['created','建立時間'],['updated','更新時間']],
+ files:[['id','ID'],['type','類別'],['name','檔案名稱/用途'],['path','資料夾路徑'],['fname','檔名'],['ver','版次/日期'],['url','雲端連結'],['memo','備註'],['created','建立時間'],['updated','更新時間']],
  labor:[['id','ID'],['date','日期'],['trade','工種'],['qty','人數(工)'],['ot','加班時數(每人)'],['task','工作內容/地點'],['party','需求/扣款對象'],['memo','備註'],['created','建立時間'],['updated','更新時間']]
 };
 const BOOL={sched:['done'],notes:['pin']},NUM={stats:['done','total'],ncats:['order'],pcats:['order'],photos:['size','archAt','dl'],labor:['qty','ot']};
 const DEF_TRADES=['點工','粗工','打石工','泥作','洗孔'],DEF_PARTIES=['永青','扣景觀','扣泥作','扣石材','扣水電'];
+const DEF_FTYPES=['數量計算表','估驗請款','圖說','規範 / 型錄','會議紀錄'];
 const DEF_NCATS=['水電工程','請款備註'];
 const DEF_CATS=['景觀北側','景觀東側','景觀西側','景觀外廊','景觀中庭','5G桌交缺失'];
 const SCOPE='https://www.googleapis.com/auth/drive.file';
@@ -66,7 +69,7 @@ function normTaken(v){
 // ---------- state ----------
 const defCats=()=>DEF_CATS.map((name,i)=>({id:'pc'+(i+1),name,order:i+1,folder:'',created:i+1,updated:i+1}));
 const defNcats=()=>DEF_NCATS.map((name,i)=>({id:'nc'+(i+1),name,order:i+1,created:i+1,updated:i+1}));
-let S={stats:[],sched:[],notes:[],ncats:defNcats(),links:[],pcats:defCats(),photos:[],labor:[],cfg:{title:'亞灣工作站'}};
+let S={stats:[],sched:[],notes:[],ncats:defNcats(),links:[],pcats:defCats(),photos:[],labor:[],files:[],cfg:{title:'亞灣工作站'}};
 let view='open',editing=null,lastDel=null,nfilter='all';
 let token=null,tokenExp=0,tokenClient=null,sid=null,online=false;
 const dirty=new Set();
@@ -272,6 +275,7 @@ function render(){
 
  $('#launch').innerHTML=SYSTEMS.map(s=>`<a class="tile" href="${s.u}" target="_blank" rel="noopener"><span class="k">${s.k}</span><span class="n">${s.n}</span><span class="d">${s.d}</span><span class="go">開啟 →</span></a>`).join('')
   +S.links.slice().sort((a,b)=>(a.created||0)-(b.created||0)).map(l=>`<div class="tile own">${okUrl(l.url)?`<a href="${esc(l.url)}" target="_blank" rel="noopener" style="text-decoration:none;display:flex;flex-direction:column;gap:4px;flex:1"><span class="k">自訂入口</span><span class="n">${esc(l.name)}</span><span class="d">${esc(l.desc||'')}</span><span class="go">開啟 →</span></a>`:`<span class="n">${esc(l.name)}</span><span class="d">網址無效</span>`}<button class="x" data-ed="links" data-id="${esc(l.id)}" type="button" aria-label="編輯 ${esc(l.name)}">編輯</button></div>`).join('')
+  +`<a class="tile" href="#files"><span class="k">檔案索引</span><span class="n">數量計算表位置</span><span class="d">xlsx 存放資料夾與完整路徑${S.files.length?` · ${S.files.length} 筆`:''}</span><span class="go">前往 ↓</span></a>`
   +`<button class="tile add" data-add="links" type="button">＋ 加入其他網頁入口</button>`;
 
  const st=S.stats.slice().sort((a,b)=>(a.created||0)-(b.created||0));
@@ -320,6 +324,7 @@ function render(){
  $('#lead').innerHTML=parts.length?parts.join('；')+'。':'從上方入口進入各系統，或在下方記錄現況、排程與備註。';
 
  renderLabor();
+ renderFiles();
  renderPhotos();
  renderRemind();
 }
@@ -353,6 +358,37 @@ $('#lPrev').addEventListener('click',()=>shiftMonth(-1));
 $('#lNext').addEventListener('click',()=>shiftMonth(1));
 $('#lCopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(laborText());toast('已複製本月點工文字，可貼到 LINE 或報表',false)}catch(_){toast('無法存取剪貼簿',false)}});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-ladd]');if(b){lastLaborDate=b.dataset.ladd;openDlg('labor')}});
+
+// ---------- 檔案位置 ----------
+// Where each spreadsheet (e.g. 數量計算表 .xlsx) lives on the PC / NAS. A web page may not open a
+// local folder, so each row offers its path to copy into File Explorer's address bar.
+let fq2=lsGet(LS+'.fq')||'',ftype=lsGet(LS+'.ft')||'all';
+const sepOf=p=>/\\/.test(p)||!/\//.test(p)?'\\':'/';
+const fullPath=x=>{const p=String(x.path||'').trim();if(!x.fname)return p;const sp=sepOf(p);return p&&!/[\\/]$/.test(p)?p+sp+x.fname:p+x.fname};
+function renderFiles(){
+ const all=S.files.slice().sort((a,b)=>(a.type||'').localeCompare(b.type||'','zh-Hant')||(a.name||'').localeCompare(b.name||'','zh-Hant'));
+ const types=[...new Set(all.map(x=>x.type||'未分類'))];
+ if(ftype!=='all'&&!types.includes(ftype))ftype='all';
+ $('#fTabs').innerHTML=all.length?[['all','全部',all.length],...types.map(t=>[t,t,all.filter(x=>(x.type||'未分類')===t).length])].map(([v,l,n])=>`<button type="button" data-ft="${esc(v)}" aria-pressed="${ftype===v}">${esc(l)}<small>${n}</small></button>`).join(''):'';
+ if($('#fQ')!==document.activeElement)$('#fQ').value=fq2;
+ const q=fq2.trim().toLowerCase();
+ const shown=all.filter(x=>(ftype==='all'||(x.type||'未分類')===ftype)&&(!q||[x.name,x.type,x.path,x.fname,x.ver,x.memo].some(v=>String(v||'').toLowerCase().includes(q))));
+ $('#fSum').textContent=all.length?`${all.length} 筆`:'';
+ $('#fList').innerHTML=shown.length?shown.map(x=>`<li class="fi">
+  <div class="fh"><button type="button" class="tt" data-ed="files" data-id="${esc(x.id)}">${esc(x.name)}</button>${x.type?`<span class="lp">${esc(x.type)}</span>`:''}${x.ver?`<span class="fv">${esc(x.ver)}</span>`:''}</div>
+  <code class="fp">${esc(fullPath(x))}</code>
+  ${x.memo?`<p class="fm">${esc(x.memo)}</p>`:''}
+  <div class="fa"><button type="button" class="btn" data-fcp="${esc(x.id)}" data-w="dir">複製資料夾路徑</button>${x.fname?`<button type="button" class="btn" data-fcp="${esc(x.id)}" data-w="file">複製檔案路徑</button>`:''}${okUrl(x.url)?`<a class="btn" href="${esc(x.url)}" target="_blank" rel="noopener">開啟雲端檔案 →</a>`:''}<button type="button" class="lk" data-ed="files" data-id="${esc(x.id)}">編輯</button></div>
+ </li>`).join(''):`<li class="empty">${all.length?'找不到符合的檔案。':'尚無紀錄。按「＋ 新增檔案位置」，填檔名用途與資料夾路徑（例：D:\\亞灣\\數量計算\\景觀），以後在這裡搜尋就找得到。'}</li>`;
+}
+$('#fQ').addEventListener('input',e=>{fq2=e.target.value;lsSet(LS+'.fq',fq2);renderFiles()});
+document.addEventListener('click',async e=>{
+ const t=e.target.closest('[data-ft]');if(t){ftype=t.dataset.ft;lsSet(LS+'.ft',ftype);renderFiles();return}
+ const c=e.target.closest('[data-fcp]');if(!c)return;
+ const x=S.files.find(f=>f.id===c.dataset.fcp);if(!x)return;
+ const v=c.dataset.w==='file'?fullPath(x):String(x.path||'').trim();
+ try{await navigator.clipboard.writeText(v);toast('已複製路徑：貼到檔案總管上方的網址列，按 Enter 開啟',false)}catch(_){toast('無法存取剪貼簿，請手動選取路徑文字複製',false)}
+});
 
 // ---------- photos ----------
 // Files go to Drive: <station>照片/<分類>/YYYYMMDD_HHMM_name, small previews to <station>照片/_縮圖.
@@ -747,11 +783,11 @@ function openDlg(kind,item){
  $('#dlgT').textContent=kind==='cfg'?'修改工作站名稱':kind==='rem'?'每月照片下載提醒':(item?'編輯':'新增')+K.t;
  const v=kind==='rem'?{remindDay:remDay(),remindOn:S.cfg.remindOff!=='1'}:item||(kind==='cfg'?S.cfg:{});
  $('#fields').innerHTML=K.f.map(([k,l,t,req])=>{
-  const val=v[k]??(kind==='sched'&&k==='date'&&!item?today():kind==='labor'&&k==='date'&&!item?(lastLaborDate||(today().slice(0,7)===lmonth?today():lmonth+'-01')):kind==='labor'&&k==='qty'&&!item?1:kind==='notes'&&k==='cat'&&!item&&ncatById(nfilter)?nfilter:'');
+  const val=v[k]??(kind==='sched'&&k==='date'&&!item?today():kind==='labor'&&k==='date'&&!item?(lastLaborDate||(today().slice(0,7)===lmonth?today():lmonth+'-01')):kind==='labor'&&k==='qty'&&!item?1:kind==='files'&&k==='type'&&!item?(ftype!=='all'&&ftype!=='未分類'?ftype:'數量計算表'):kind==='notes'&&k==='cat'&&!item&&ncatById(nfilter)?nfilter:'');
   if(t==='check')return `<label class="cb"><input type="checkbox" id="f_${k}" ${val?'checked':''}> ${l}</label>`;
   if(t==='textarea')return `<label>${l}<textarea class="f" id="f_${k}" maxlength="2000">${esc(val)}</textarea></label>`;
   if(t==='select'){const opts=kind==='notes'?[{id:'',name:'未分類'},...sortedNcats()]:sortedCats();return `<label>${l}<select class="f" id="f_${k}">${opts.map(c=>`<option value="${esc(c.id)}" ${c.id===(ncatById(val)||kind!=='notes'?val:'')?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label>`}
-  if(t==='list'){const base=k==='trade'?DEF_TRADES:DEF_PARTIES;const seen=[...new Set([...base,...S.labor.map(x=>x[k]).filter(Boolean)])];return `<label>${l}<input class="f" id="f_${k}" list="dl_${k}" ${req?'required':''} maxlength="100" value="${esc(val)}" autocomplete="off"><datalist id="dl_${k}">${seen.map(x=>`<option value="${esc(x)}">`).join('')}</datalist></label>`}
+  if(t==='list'){const base=k==='trade'?DEF_TRADES:k==='type'?DEF_FTYPES:DEF_PARTIES,src=k==='type'?S.files:S.labor;const seen=[...new Set([...base,...src.map(x=>x[k]).filter(Boolean)])];return `<label>${l}<input class="f" id="f_${k}" list="dl_${k}" ${req?'required':''} maxlength="100" value="${esc(val)}" autocomplete="off"><datalist id="dl_${k}">${seen.map(x=>`<option value="${esc(x)}">`).join('')}</datalist></label>`}
   if(t==='datetime')return `<label>${l}<input class="f" id="f_${k}" type="datetime-local" ${req?'required':''} value="${esc(dtIn(val))}"></label>`;
   return `<label>${l}<input class="f" id="f_${k}" type="${t==='number'?'number':t==='date'?'date':t==='time'?'time':t==='url'?'url':'text'}" ${t==='number'?'min="0" step="any" inputmode="decimal"':''} ${req?'required':''} maxlength="300" value="${esc(val)}" autocomplete="off"></label>`;
  }).join('')+(kind==='photos'&&item&&!item.arch?`<a href="https://drive.google.com/file/d/${encodeURIComponent(item.file)}/view" target="_blank" rel="noopener" style="color:var(--brick);font-weight:600">在雲端硬碟開啟原圖 →</a>`:'');
@@ -791,7 +827,7 @@ $('#delBtn').addEventListener('click',()=>{
  if(kind==='ncats'){const now=Date.now();S.notes=S.notes.map(x=>x.cat===item.id?(moved.push(x.id),{...x,cat:'',updated:now}):x);if(moved.length)mark('notes')}
  S[kind]=S[kind].filter(x=>x.id!==item.id);markGone(kind,item.id);mark(kind);lastDel={kind,item,moved};
  if(kind==='photos')trashFiles(item,true);
- render();toast(kind==='photos'?'已刪除照片（雲端硬碟檔案移到垃圾桶）':kind==='labor'?`已刪除 ${item.date} ${item.trade}×${fq(item.qty)}`:'已刪除「'+(item.name||item.title)+'」'+(moved.length?`，${moved.length} 則備註改為未分類`:''),true);
+ render();toast(kind==='photos'?'已刪除照片（雲端硬碟檔案移到垃圾桶）':kind==='labor'?`已刪除 ${item.date} ${item.trade}×${fq(item.qty)}`:kind==='files'?`已刪除「${item.name}」的位置紀錄`:'已刪除「'+(item.name||item.title)+'」'+(moved.length?`，${moved.length} 則備註改為未分類`:''),true);
 });
 
 // ---------- import ----------
@@ -843,7 +879,7 @@ document.addEventListener('click',e=>{
 });
 $('#views').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;view=b.dataset.v;lsSet(LS+'.view',view);render()});
 $('#renameBtn').addEventListener('click',()=>openDlg('cfg',S.cfg));
-$('#copyBtn').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(JSON.stringify({stats:S.stats,sched:S.sched,notes:S.notes,ncats:S.ncats,links:S.links,pcats:S.pcats,photos:S.photos,labor:S.labor,cfg:{title:S.cfg.title}},null,1));toast('已複製 JSON 備份',false)}catch(_){toast('無法存取剪貼簿',false)}});
+$('#copyBtn').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(JSON.stringify({stats:S.stats,sched:S.sched,notes:S.notes,ncats:S.ncats,links:S.links,pcats:S.pcats,photos:S.photos,labor:S.labor,files:S.files,cfg:{title:S.cfg.title}},null,1));toast('已複製 JSON 備份',false)}catch(_){toast('無法存取剪貼簿',false)}});
 
 // pick up edits made directly in the spreadsheet or on another device
 setInterval(()=>{if(document.visibilityState==='visible'&&authed()&&!dlg.open&&!imp.open&&!dirty.size&&!uploading)load();else if(!dlg.open)render()},60000);

@@ -153,6 +153,21 @@ textarea.f{min-height:84px;resize:vertical}
 .ltab thead th{font-size:12.5px;color:var(--mute);font-weight:500}
 .ltab tfoot th,.ltab tfoot td{font-weight:700;border-bottom:0;border-top:2px solid var(--rule)}
 @media(max-width:760px){.lwrap{grid-template-columns:minmax(0,1fr)}}
+/* file locations */
+.files{padding:0 18px 22px;scroll-margin-top:12px}
+.files .pact{flex:1 1 420px;justify-content:flex-end}
+.fsearch{width:min(320px,100%)}
+ul.fl{list-style:none;margin:0;padding:0}
+.fi{padding:12px 0;border-bottom:1px solid var(--line);display:grid;gap:6px}
+.fh{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+.fh .tt{border:0;background:none;padding:0;text-align:start;font-weight:700;font-size:16px;overflow-wrap:anywhere}
+.fv{font-size:13px;color:var(--mute)}
+.fp{display:block;font:14px/1.45 ui-monospace,Consolas,"Noto Sans TC",monospace;background:var(--soft);padding:6px 10px;overflow-wrap:anywhere;word-break:break-all;user-select:all}
+.fm{margin:0;font-size:14px;white-space:pre-line;overflow-wrap:anywhere}
+.fa{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.fa .btn{min-height:40px;font-size:14px;text-decoration:none;display:inline-flex;align-items:center}
+.fa .lk{border:0;background:none;text-decoration:underline;min-height:40px;font-size:14px;color:var(--mute)}
+.fnote{font-size:13px;color:var(--mute);margin:10px 0 0}
 /* photos */
 .photos{padding:0 18px 22px}
 .phead{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin:0 -18px 12px;padding:12px 18px 10px;border-bottom:2px solid var(--rule)}
@@ -261,6 +276,18 @@ button.pim{border:0;padding:0;width:100%;position:relative;cursor:pointer}
    </div>
   </div>
   <div class="lwrap"><div id="lList"></div><div id="lStat"></div></div>
+ </section>
+ <section class="board files" id="files" aria-labelledby="h-fl">
+  <div class="phead">
+   <h2 id="h-fl">檔案位置 <small id="fSum"></small></h2>
+   <div class="pact">
+    <input class="f fsearch" id="fQ" type="search" placeholder="搜尋檔名、路徑、備註" aria-label="搜尋檔案位置" autocomplete="off">
+    <button class="btn pri" data-add="files" type="button">＋ 新增檔案位置</button>
+   </div>
+  </div>
+  <div class="ptabs" id="fTabs" aria-label="檔案類別"></div>
+  <ul class="fl" id="fList"></ul>
+  <p class="fnote">網頁不能直接打開電腦裡的資料夾：按「複製資料夾路徑」，貼到檔案總管上方的網址列再按 Enter 就會開啟。</p>
  </section>
  <section class="board photos" aria-labelledby="h-ph">
   <div class="phead">
