@@ -91,6 +91,15 @@ li.done .tt{text-decoration:line-through;color:var(--mute)}
 .nt p{margin:4px 0 0;font-size:14.5px;white-space:pre-line;overflow-wrap:anywhere}
 .nt a{font-size:14px;color:var(--brick);font-weight:600;overflow-wrap:anywhere}
 .nt.pin{border-left:4px solid var(--brick);padding-left:10px}
+.ntabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px}
+.ntabs button{min-height:38px;padding:0 10px;border:1px solid var(--line);background:var(--panel);font-size:14px;display:flex;gap:5px;align-items:center}
+.ntabs button small{font-size:12px;color:var(--mute)}
+.ntabs button[aria-pressed=true]{background:var(--rule);color:var(--panel);border-color:var(--rule)}
+.ntabs button[aria-pressed=true] small{color:inherit;opacity:.75}
+.ntabs .padd{border-style:dashed;color:var(--mute)}
+.nchead{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:center;font-size:14px;padding:2px 0}
+.nchead button{border:0;background:none;text-decoration:underline;min-height:36px;padding:0;font-size:13.5px;color:var(--ink)}
+.ntag{display:block;width:fit-content;font-size:12px;color:var(--mute);border:1px solid var(--line);padding:0 6px;margin-bottom:3px}
 footer{display:flex;flex-wrap:wrap;gap:6px 18px;justify-content:space-between;align-items:center;font-size:13px;color:var(--mute);padding:0 0 32px}
 footer button{border:0;background:none;color:var(--ink);text-decoration:underline;min-height:44px;padding:0;font-size:14px}
 /* dialog */
@@ -211,6 +220,8 @@ button.pim{border:0;padding:0;width:100%;position:relative;cursor:pointer}
    </section>
    <section class="col" aria-labelledby="h-nt">
     <h2 id="h-nt">參考備註 <small id="ntSum"></small></h2>
+    <div class="ntabs" id="ntabs" aria-label="備註分類"></div>
+    <div class="nchead" id="ncHead" hidden></div>
     <div id="notes"></div>
     <button class="addb" data-add="notes" type="button">＋ 新增備註</button>
    </section>

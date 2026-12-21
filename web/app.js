@@ -8,23 +8,26 @@ const SYSTEMS=[
 const KINDS={
  stats:{t:'統計項目',f:[['name','項目名稱','text',1],['done','已完成','number'],['total','總數','number'],['unit','單位','text'],['memo','說明 / 資料來源','text']]},
  sched:{t:'排程事項',f:[['title','事項','text',1],['date','日期','date'],['who','負責 / 地點','text'],['memo','備註','textarea'],['done','已完成','check']]},
- notes:{t:'備註',f:[['title','標題','text',1],['body','內容','textarea'],['url','參考連結（https://）','url'],['pin','置頂','check']]},
+ notes:{t:'備註',f:[['title','標題','text',1],['cat','分類','select'],['body','內容','textarea'],['url','參考連結（https://）','url'],['pin','置頂','check']]},
+ ncats:{t:'備註分類',f:[['name','分類名稱','text',1],['order','排序（數字小的排前面）','number']]},
  links:{t:'入口連結',f:[['name','名稱','text',1],['url','網址（https://）','url',1],['desc','說明','text']]},
  pcats:{t:'照片分類',f:[['name','分類名稱','text',1],['order','排序（數字小的排前面）','number']]},
  photos:{t:'照片',f:[['taken','拍攝時間','datetime',1],['cat','分類','select'],['memo','說明','textarea']]}
 };
-const LIST=['stats','sched','notes','links','pcats','photos'];
+const LIST=['stats','sched','notes','ncats','links','pcats','photos'];
 // Sheet layout: one tab per kind, header row = Chinese labels, one item per row.
-const TAB={stats:'現況統計',sched:'事項排程',notes:'參考備註',links:'入口連結',pcats:'照片分類',photos:'現場照片',cfg:'設定'};
+const TAB={stats:'現況統計',sched:'事項排程',notes:'參考備註',ncats:'備註分類',links:'入口連結',pcats:'照片分類',photos:'現場照片',cfg:'設定'};
 const COLS={
  stats:[['id','ID'],['name','項目名稱'],['done','已完成'],['total','總數'],['unit','單位'],['memo','說明'],['created','建立時間'],['updated','更新時間']],
  sched:[['id','ID'],['title','事項'],['date','日期'],['who','負責/地點'],['memo','備註'],['done','已完成'],['created','建立時間'],['updated','更新時間']],
- notes:[['id','ID'],['title','標題'],['body','內容'],['url','連結'],['pin','置頂'],['created','建立時間'],['updated','更新時間']],
+ notes:[['id','ID'],['catName','分類'],['title','標題'],['body','內容'],['url','連結'],['pin','置頂'],['cat','分類ID'],['created','建立時間'],['updated','更新時間']],
+ ncats:[['id','ID'],['name','分類名稱'],['order','排序'],['created','建立時間'],['updated','更新時間']],
  links:[['id','ID'],['name','名稱'],['url','網址'],['desc','說明'],['created','建立時間'],['updated','更新時間']],
  pcats:[['id','ID'],['name','分類名稱'],['order','排序'],['folder','資料夾ID'],['created','建立時間'],['updated','更新時間']],
  photos:[['id','ID'],['catName','分類'],['taken','拍攝時間'],['memo','說明'],['name','檔名'],['cat','分類ID'],['file','檔案ID'],['thumb','縮圖ID'],['size','大小(bytes)'],['arch','封存位置'],['archAt','封存時間'],['dl','下載備份時間'],['created','建立時間'],['updated','更新時間']]
 };
-const BOOL={sched:['done'],notes:['pin']},NUM={stats:['done','total'],pcats:['order'],photos:['size','archAt','dl']};
+const BOOL={sched:['done'],notes:['pin']},NUM={stats:['done','total'],ncats:['order'],pcats:['order'],photos:['size','archAt','dl']};
+const DEF_NCATS=['水電工程','請款備註'];
 const DEF_CATS=['景觀北側','景觀東側','景觀西側','景觀外廊','景觀中庭','5G桌交缺失'];
 const SCOPE='https://www.googleapis.com/auth/drive.file';
 const SHEETS='https://sheets.googleapis.com/v4/spreadsheets/';
@@ -59,8 +62,9 @@ function normTaken(v){
 
 // ---------- state ----------
 const defCats=()=>DEF_CATS.map((name,i)=>({id:'pc'+(i+1),name,order:i+1,folder:'',created:i+1,updated:i+1}));
-let S={stats:[],sched:[],notes:[],links:[],pcats:defCats(),photos:[],cfg:{title:'亞灣工作站'}};
-let view='open',editing=null,lastDel=null;
+const defNcats=()=>DEF_NCATS.map((name,i)=>({id:'nc'+(i+1),name,order:i+1,created:i+1,updated:i+1}));
+let S={stats:[],sched:[],notes:[],ncats:defNcats(),links:[],pcats:defCats(),photos:[],cfg:{title:'亞灣工作站'}};
+let view='open',editing=null,lastDel=null,nfilter='all';
 let token=null,tokenExp=0,tokenClient=null,sid=null,online=false;
 const dirty=new Set();
 let gone={}; // ids deleted here and not yet written, so a merge does not bring them back
@@ -70,6 +74,7 @@ const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
 const lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
 try{const v=JSON.parse(lsGet(LS)||'null');if(v&&typeof v==='object'){for(const k of Object.keys(S))if(v[k])S[k]=v[k];(v.dirty||[]).forEach(k=>dirty.add(k));if(v.gone&&typeof v.gone==='object')gone=v.gone}}catch(e){}
 view=lsGet(LS+'.view')||view;
+nfilter=lsGet(LS+'.nf')||nfilter;
 sid=lsGet(LS+'.sid');
 const saveLocal=()=>lsSet(LS,JSON.stringify({...S,dirty:[...dirty],gone}));
 const markGone=(k,id)=>{(gone[k]=gone[k]||[]).push(id)};
@@ -87,11 +92,14 @@ async function g(url,opt={}){
 }
 const range=t=>`'${t}'!A1:Z5000`;
 const catById=id=>S.pcats.find(c=>c.id===id);
+const ncatById=id=>S.ncats.find(c=>c.id===id);
+const sortedNcats=()=>S.ncats.slice().sort((a,b)=>(num(a.order)-num(b.order))||((a.created||0)-(b.created||0)));
 
 function toRows(kind){
  const cols=COLS[kind];
  return [cols.map(c=>c[1]),...S[kind].map(it=>cols.map(([k])=>{
   if(kind==='photos'&&k==='catName')return (catById(it.cat)||{}).name||'';
+  if(kind==='notes'&&k==='catName')return (ncatById(it.cat)||{}).name||'';
   if(kind==='photos'&&(k==='archAt'||k==='size'||k==='dl')&&!num(it[k]))return '';
   const v=it[k];return v===undefined||v===null?'':v}))];
 }
@@ -278,7 +286,16 @@ function render(){
  $('#scSum').textContent=S.sched.length?`未完成 ${open.length}${late?` · 逾期 ${late}`:''}`:'';
 
  const nt=S.notes.slice().sort((a,b)=>(!!b.pin-!!a.pin)||((b.updated||0)-(a.updated||0)));
- $('#notes').innerHTML=nt.length?nt.map(x=>`<div class="nt ${x.pin?'pin':''}"><button class="tt" data-ed="notes" data-id="${esc(x.id)}" type="button">${esc(x.title)}</button>${x.body?`<p>${esc(x.body)}</p>`:''}${okUrl(x.url)?`<a href="${esc(x.url)}" target="_blank" rel="noopener">參考連結 →</a>`:''}</div>`).join(''):'<p class="empty">尚無備註。可記規範條文、聯絡窗口、會議結論或圖說版次。</p>';
+ const ncs=sortedNcats(),orphan=x=>!ncatById(x.cat),nOrph=nt.filter(orphan).length;
+ if(nfilter!=='all'&&nfilter!=='none'&&!ncatById(nfilter))nfilter='all';
+ if(nfilter==='none'&&!nOrph)nfilter='all';
+ const chip=(v,label,n)=>`<button type="button" data-nf="${esc(v)}" aria-pressed="${nfilter===v}">${esc(label)}<small>${n}</small></button>`;
+ $('#ntabs').innerHTML=chip('all','全部',nt.length)+ncs.map(c=>chip(c.id,c.name,nt.filter(x=>x.cat===c.id).length)).join('')+(nOrph?chip('none','未分類',nOrph):'')+`<button type="button" class="padd" data-add="ncats">＋ 分類</button>`;
+ const cur=ncatById(nfilter);
+ $('#ncHead').innerHTML=cur?`<b>${esc(cur.name)}</b><button type="button" data-ed="ncats" data-id="${esc(cur.id)}">改名 / 刪除分類</button>`:'';
+ $('#ncHead').hidden=!cur;
+ const ntShown=nt.filter(x=>nfilter==='all'||(nfilter==='none'?orphan(x):x.cat===nfilter));
+ $('#notes').innerHTML=ntShown.length?ntShown.map(x=>`<div class="nt ${x.pin?'pin':''}">${nfilter==='all'&&ncatById(x.cat)?`<span class="ntag">${esc(ncatById(x.cat).name)}</span>`:''}<button class="tt" data-ed="notes" data-id="${esc(x.id)}" type="button">${esc(x.title)}</button>${x.body?`<p>${esc(x.body)}</p>`:''}${okUrl(x.url)?`<a href="${esc(x.url)}" target="_blank" rel="noopener">參考連結 →</a>`:''}</div>`).join(''):nt.length?'<p class="empty">這個分類還沒有備註。</p>':'<p class="empty">尚無備註。可記規範條文、聯絡窗口、會議結論或圖說版次。</p>';
  $('#ntSum').textContent=nt.length?nt.length+' 則':'';
 
  const lowest=st.filter(x=>num(x.total)&&num(x.done)<num(x.total)).sort((a,b)=>num(a.done)/num(a.total)-num(b.done)/num(b.total))[0];
@@ -686,14 +703,14 @@ function openDlg(kind,item){
  $('#dlgT').textContent=kind==='cfg'?'修改工作站名稱':kind==='rem'?'每月照片下載提醒':(item?'編輯':'新增')+K.t;
  const v=kind==='rem'?{remindDay:remDay(),remindOn:S.cfg.remindOff!=='1'}:item||(kind==='cfg'?S.cfg:{});
  $('#fields').innerHTML=K.f.map(([k,l,t,req])=>{
-  const val=v[k]??(kind==='sched'&&k==='date'&&!item?today():'');
+  const val=v[k]??(kind==='sched'&&k==='date'&&!item?today():kind==='notes'&&k==='cat'&&!item&&ncatById(nfilter)?nfilter:'');
   if(t==='check')return `<label class="cb"><input type="checkbox" id="f_${k}" ${val?'checked':''}> ${l}</label>`;
   if(t==='textarea')return `<label>${l}<textarea class="f" id="f_${k}" maxlength="2000">${esc(val)}</textarea></label>`;
-  if(t==='select')return `<label>${l}<select class="f" id="f_${k}">${sortedCats().map(c=>`<option value="${esc(c.id)}" ${c.id===val?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label>`;
+  if(t==='select'){const opts=kind==='notes'?[{id:'',name:'未分類'},...sortedNcats()]:sortedCats();return `<label>${l}<select class="f" id="f_${k}">${opts.map(c=>`<option value="${esc(c.id)}" ${c.id===(ncatById(val)||kind!=='notes'?val:'')?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label>`}
   if(t==='datetime')return `<label>${l}<input class="f" id="f_${k}" type="datetime-local" ${req?'required':''} value="${esc(dtIn(val))}"></label>`;
   return `<label>${l}<input class="f" id="f_${k}" type="${t==='number'?'number':t==='date'?'date':t==='url'?'url':'text'}" ${t==='number'?'min="0" step="any" inputmode="decimal"':''} ${req?'required':''} maxlength="300" value="${esc(val)}" autocomplete="off"></label>`;
  }).join('')+(kind==='photos'&&item&&!item.arch?`<a href="https://drive.google.com/file/d/${encodeURIComponent(item.file)}/view" target="_blank" rel="noopener" style="color:var(--brick);font-weight:600">在雲端硬碟開啟原圖 →</a>`:'');
- $('#delBtn').hidden=!item||kind==='cfg'||kind==='rem';$('#delBtn').textContent=kind==='photos'?'刪除照片':kind==='pcats'?'刪除分類':'刪除';$('#err').hidden=true;
+ $('#delBtn').hidden=!item||kind==='cfg'||kind==='rem';$('#delBtn').textContent=kind==='photos'?'刪除照片':kind==='pcats'||kind==='ncats'?'刪除分類':'刪除';$('#err').hidden=true;
  dlg.showModal();const first=$('#fields .f');if(first)first.focus();
 }
 const showErr=s=>{$('#err').textContent=s;$('#err').hidden=false};
@@ -704,17 +721,18 @@ $('#frm').addEventListener('submit',e=>{
  const o={};
  for(const[k,,t]of F){const el=$('#f_'+k);o[k]=t==='check'?el.checked:t==='number'?num(el.value):t==='datetime'?normTaken(el.value.replace('T',' ')):el.value.trim()}
  for(const[k,,t]of F)if(t==='url'&&o[k]&&!okUrl(o[k]))return showErr('網址需以 https:// 開頭');
- if(kind==='pcats'&&S.pcats.some(c=>c.name===o.name&&(!item||c.id!==item.id)))return showErr('已有同名分類');
+ if((kind==='pcats'||kind==='ncats')&&S[kind].some(c=>c.name===o.name&&(!item||c.id!==item.id)))return showErr('已有同名分類');
  dlg.close();
  if(kind==='cfg'){S.cfg={...S.cfg,title:o.title||'亞灣工作站'};mark('cfg');render();return}
  if(kind==='rem'){S.cfg={...S.cfg,remindDay:String(Math.min(28,Math.max(1,Math.round(o.remindDay)||1))),remindOff:o.remindOn?'0':'1'};mark('cfg');render();return}
  const now=Date.now();
- if(kind==='pcats'&&!item&&!o.order)o.order=Math.max(0,...S.pcats.map(c=>num(c.order)))+1;
+ if((kind==='pcats'||kind==='ncats')&&!item&&!o.order)o.order=Math.max(0,...S[kind].map(c=>num(c.order)))+1;
  const n=item?{...item,...o,updated:now}:{id:uid(),created:now,updated:now,...o};
  const i=S[kind].findIndex(x=>x.id===n.id);
  if(i<0)S[kind].push(n);else S[kind][i]=n;
  mark(kind);
  if(kind==='pcats'){if(!item)pcat=n.id,lsSet(LS+'.pcat',pcat);else if(item.name!==n.name){mark('photos');renameFolder(n)}}
+ if(kind==='ncats'){if(!item){nfilter=n.id;lsSet(LS+'.nf',nfilter)}else if(item.name!==n.name)mark('notes')}
  if(kind==='photos'&&item&&item.cat!==n.cat&&!n.arch){const to=catById(n.cat);if(to)movePhoto(n,catById(item.cat),to)}
  render();
 });
@@ -723,9 +741,11 @@ $('#delBtn').addEventListener('click',()=>{
  const {kind,item}=editing||{};if(!item)return;
  if(kind==='pcats'){const n=S.photos.filter(p=>p.cat===item.id).length;if(n)return showErr(`這個分類還有 ${n} 張照片，請先把照片改到其他分類或刪除。`)}
  dlg.close();
- S[kind]=S[kind].filter(x=>x.id!==item.id);markGone(kind,item.id);mark(kind);lastDel={kind,item};
+ let moved=[];
+ if(kind==='ncats'){const now=Date.now();S.notes=S.notes.map(x=>x.cat===item.id?(moved.push(x.id),{...x,cat:'',updated:now}):x);if(moved.length)mark('notes')}
+ S[kind]=S[kind].filter(x=>x.id!==item.id);markGone(kind,item.id);mark(kind);lastDel={kind,item,moved};
  if(kind==='photos')trashFiles(item,true);
- render();toast(kind==='photos'?'已刪除照片（雲端硬碟檔案移到垃圾桶）':'已刪除「'+(item.name||item.title)+'」',true);
+ render();toast(kind==='photos'?'已刪除照片（雲端硬碟檔案移到垃圾桶）':'已刪除「'+(item.name||item.title)+'」'+(moved.length?`，${moved.length} 則備註改為未分類`:''),true);
 });
 
 // ---------- import ----------
@@ -756,13 +776,14 @@ $('#impFrm').addEventListener('submit',e=>{
 // ---------- toast ----------
 let tt;
 function toast(s,undo){$('#toastT').textContent=s;$('#toastU').hidden=!undo;const el=$('#toast');el.style.display='flex';clearTimeout(tt);tt=setTimeout(()=>el.style.display='none',6000)}
-$('#toastU').addEventListener('click',()=>{$('#toast').style.display='none';if(!lastDel)return;const{kind,item}=lastDel;lastDel=null;S[kind].push(item);unGone(kind,item.id);mark(kind);if(kind==='photos')trashFiles(item,false);render()});
+$('#toastU').addEventListener('click',()=>{$('#toast').style.display='none';if(!lastDel)return;const{kind,item,moved}=lastDel;lastDel=null;S[kind].push(item);unGone(kind,item.id);mark(kind);if(moved&&moved.length){const now=Date.now();S.notes=S.notes.map(x=>moved.includes(x.id)?{...x,cat:item.id,updated:now}:x);mark('notes')}if(kind==='photos')trashFiles(item,false);render()});
 
 // ---------- events ----------
 document.addEventListener('click',e=>{
  const a=e.target.closest('[data-add]');if(a)return openDlg(a.dataset.add);
  const ed=e.target.closest('[data-ed]');if(ed){const it=S[ed.dataset.ed].find(x=>x.id===ed.dataset.id);if(it)openDlg(ed.dataset.ed,it);return}
  const ar=e.target.closest('[data-arc]');if(ar)return openArc(ar.dataset.arc);
+ const nf=e.target.closest('[data-nf]');if(nf){nfilter=nf.dataset.nf;lsSet(LS+'.nf',nfilter);render();return}
  const pc=e.target.closest('[data-pc]');if(pc){pcat=pc.dataset.pc;lsSet(LS+'.pcat',pcat);phMsg('');render();return}
  const pm=e.target.closest('[data-pm]');if(pm){
   const it=S.stats.find(x=>x.id===pm.dataset.id);if(!it)return;
@@ -776,7 +797,7 @@ document.addEventListener('click',e=>{
 });
 $('#views').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;view=b.dataset.v;lsSet(LS+'.view',view);render()});
 $('#renameBtn').addEventListener('click',()=>openDlg('cfg',S.cfg));
-$('#copyBtn').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(JSON.stringify({stats:S.stats,sched:S.sched,notes:S.notes,links:S.links,pcats:S.pcats,photos:S.photos,cfg:{title:S.cfg.title}},null,1));toast('已複製 JSON 備份',false)}catch(_){toast('無法存取剪貼簿',false)}});
+$('#copyBtn').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(JSON.stringify({stats:S.stats,sched:S.sched,notes:S.notes,ncats:S.ncats,links:S.links,pcats:S.pcats,photos:S.photos,cfg:{title:S.cfg.title}},null,1));toast('已複製 JSON 備份',false)}catch(_){toast('無法存取剪貼簿',false)}});
 
 // pick up edits made directly in the spreadsheet or on another device
 setInterval(()=>{if(document.visibilityState==='visible'&&authed()&&!dlg.open&&!imp.open&&!dirty.size&&!uploading)load();else if(!dlg.open)render()},60000);
