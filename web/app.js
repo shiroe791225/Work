@@ -18,7 +18,7 @@ const KINDS={
 };
 const LIST=['stats','sched','notes','ncats','links','pcats','photos','labor','files'];
 // Sheet layout: one tab per kind, header row = Chinese labels, one item per row.
-const TAB={stats:'現況統計',sched:'事項排程',notes:'參考備註',ncats:'備註分類',links:'入口連結',pcats:'照片分類',photos:'現場照片',labor:'點工紀錄',files:'檔案位置',cfg:'設定'};
+const TAB={stats:'現況統計',sched:'事項排程',notes:'參考備註',ncats:'備註分類',links:'入口連結',pcats:'照片分類',photos:'現場照片',labor:'點工紀錄',files:'檔案位置',cfg:'設定',sync:'同步'};
 const COLS={
  stats:[['id','ID'],['name','項目名稱'],['done','已完成'],['total','總數'],['unit','單位'],['memo','說明'],['created','建立時間'],['updated','更新時間']],
  sched:[['id','ID'],['title','事項'],['date','日期'],['who','負責/地點'],['memo','備註'],['done','已完成'],['created','建立時間'],['updated','更新時間'],['time','時間']],
@@ -74,15 +74,16 @@ let view='open',editing=null,lastDel=null,nfilter='all';
 let token=null,tokenExp=0,tokenClient=null,sid=null,online=false;
 const dirty=new Set();
 let gone={}; // ids deleted here and not yet written, so a merge does not bring them back
+let seen={},syncAt={}; // per kind: ids the sheet held at the last load or write, and when; a seen id missing later was deleted elsewhere
 let flushing=false,flushTimer=null,loading=false;
 
 const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
 const lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
-try{const v=JSON.parse(lsGet(LS)||'null');if(v&&typeof v==='object'){for(const k of Object.keys(S))if(v[k])S[k]=v[k];(v.dirty||[]).forEach(k=>dirty.add(k));if(v.gone&&typeof v.gone==='object')gone=v.gone}}catch(e){}
+try{const v=JSON.parse(lsGet(LS)||'null');if(v&&typeof v==='object'){for(const k of Object.keys(S))if(v[k])S[k]=v[k];(v.dirty||[]).forEach(k=>dirty.add(k));if(v.gone&&typeof v.gone==='object')gone=v.gone;if(v.seen&&typeof v.seen==='object')seen=v.seen;if(v.syncAt&&typeof v.syncAt==='object')syncAt=v.syncAt}}catch(e){}
 view=lsGet(LS+'.view')||view;
 nfilter=lsGet(LS+'.nf')||nfilter;
 sid=lsGet(LS+'.sid');
-const saveLocal=()=>lsSet(LS,JSON.stringify({...S,dirty:[...dirty],gone}));
+const saveLocal=()=>lsSet(LS,JSON.stringify({...S,dirty:[...dirty],gone,seen,syncAt}));
 const markGone=(k,id)=>{(gone[k]=gone[k]||[]).push(id)};
 const unGone=(k,id)=>{if(gone[k])gone[k]=gone[k].filter(x=>x!==id)};
 
@@ -109,6 +110,7 @@ function toRows(kind){
   if(kind==='photos'&&(k==='archAt'||k==='size'||k==='dl')&&!num(it[k]))return '';
   const v=it[k];return v===undefined||v===null?'':v}))];
 }
+function hashStr(s){let h1=0x811c9dc5,h2=0x9e3779b9;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);h1=Math.imul(h1^c,16777619);h2=Math.imul(h2^c,2246822519)}return (h1>>>0).toString(36)+(h2>>>0).toString(36)}
 function fromRows(kind,rows){
  if(!rows||!rows.length)return [];
  const head=rows[0].map(h=>String(h).trim());
@@ -118,7 +120,7 @@ function fromRows(kind,rows){
  for(const r of rows.slice(1)){
   const o={};map.forEach((k,i)=>{if(k)o[k]=r[i]??''});
   if(!Object.values(o).some(v=>v!==''))continue;
-  if(!o.id)o.id=uid();
+  if(!o.id)o.id='r'+hashStr(kind+'\u0001'+r.map(v=>String(v??'')).join('\u0001')); // same row → same id on every read
   delete o.catName;
   for(const k of BOOL[kind]||[])o[k]=truthy(o[k]);
   for(const k of NUM[kind]||[])o[k]=num(o[k]);
@@ -144,10 +146,10 @@ function cfgFrom(rows){
 async function ensureTabs(){
  const meta=await g(SHEETS+sid+'?fields=sheets.properties');
  const have=new Set((meta.sheets||[]).map(s=>s.properties.title));
- const miss=[...LIST,'cfg'].filter(k=>!have.has(TAB[k]));
+ const miss=[...LIST,'cfg','sync'].filter(k=>!have.has(TAB[k]));
  if(!miss.length)return;
  await g(SHEETS+sid+':batchUpdate',{method:'POST',body:JSON.stringify({requests:miss.map(k=>({addSheet:{properties:{title:TAB[k],gridProperties:{frozenRowCount:1}}}}))})});
- miss.forEach(k=>dirty.add(k)); // the new tab gets what this browser holds (e.g. the default photo categories)
+ miss.filter(k=>k!=='sync').forEach(k=>dirty.add(k)); // the new tab gets what this browser holds (e.g. the default photo categories)
 }
 async function findOrCreate(){
  if(sid){
@@ -174,23 +176,33 @@ async function load(){
   const r=await g(`${SHEETS}${sid}/values:batchGet?${qs}&valueRenderOption=UNFORMATTED_VALUE`);
   if(dirty.size||flushing)return; // local edits win until written
   const vr=r.valueRanges||[];
-  KEYS.forEach((k,i)=>{const rows=(vr[i]||{}).values;if(k==='cfg')S.cfg=cfgFrom(rows);else S[k]=fromRows(k,rows)});
+  KEYS.forEach((k,i)=>{const rows=(vr[i]||{}).values;if(k==='cfg')S.cfg=cfgFrom(rows);else{S[k]=fromRows(k,rows);noteSynced(k,Date.now())}});
   saveLocal();if(!$('#dlg').open)render();
   setOnline(true);
  }catch(e){onErr(e)}finally{loading=false}
 }
 
-// Rows added in the sheet or on another device since this browser last loaded are kept;
-// for a row changed in both places the later edit wins.
+// Rows added in the sheet or on another device since this browser last synced are kept; rows that
+// were in the sheet then and are gone now were deleted elsewhere (or by hand) and are dropped here,
+// unless edited here since. For a row changed in both places the later edit wins.
+function noteSynced(k,t){seen[k]=S[k].map(x=>x.id);syncAt[k]=Math.max(t,...S[k].map(x=>x.updated||0))}
 function merge(k,rows){
  if(k==='cfg'){S.cfg={...cfgFrom(rows),...S.cfg};return}
- const del=new Set(gone[k]||[]);
- for(const r of fromRows(k,rows)){
+ const del=new Set(gone[k]||[]),was=new Set(seen[k]||[]),at=syncAt[k]||0;
+ const remote=fromRows(k,rows),ids=new Set(remote.map(r=>r.id));
+ S[k]=S[k].filter(x=>ids.has(x.id)||!was.has(x.id)||(x.updated||0)>at);
+ for(const r of remote){
   if(del.has(r.id))continue;
   const i=S[k].findIndex(x=>x.id===r.id);
   if(i<0)S[k].push(r);else if((r.updated||0)>(S[k][i].updated||0))S[k][i]=r;
  }
 }
+let raced=0; // rewrites in a row after another device wrote over a save
+const syncRow=k=>KEYS.indexOf(k)+2;
+const syncRange=`'${TAB.sync}'!A1:B${KEYS.length+1}`;
+// One write per save: each tab is overwritten in place and its leftover rows blanked in the same
+// request (no separate clear that could leave a tab empty), with a fresh revision per tab in 同步.
+// Reading the revision back tells whether another device wrote over this save; if so it is merged again.
 async function flush(){
  clearTimeout(flushTimer);
  if(!dirty.size||flushing)return;
@@ -198,16 +210,31 @@ async function flush(){
  flushing=true;
  const kinds=[...dirty];dirty.clear();
  try{
+  const t0=Date.now();
   const ranges=kinds.map(k=>range(TAB[k]));
   const cur=await g(`${SHEETS}${sid}/values:batchGet?${ranges.map(x=>'ranges='+encodeURIComponent(x)).join('&')}&valueRenderOption=UNFORMATTED_VALUE`);
-  kinds.forEach((k,i)=>merge(k,((cur.valueRanges||[])[i]||{}).values));
-  await g(`${SHEETS}${sid}/values:batchClear`,{method:'POST',body:JSON.stringify({ranges})});
-  const data=kinds.map(k=>({range:`'${TAB[k]}'!A1`,values:k==='cfg'?[['key','value'],...Object.entries(S.cfg).map(([a,b])=>[a,String(b??'')])]:toRows(k)}));
+  const old=kinds.map((k,i)=>((cur.valueRanges||[])[i]||{}).values||[]);
+  kinds.forEach((k,i)=>merge(k,old[i]));
+  const rev={};kinds.forEach(k=>{rev[k]=uid()});
+  const data=kinds.map((k,i)=>{
+   const rows=k==='cfg'?[['key','value'],...Object.entries(S.cfg).map(([a,b])=>[a,String(b??'')])]:toRows(k);
+   const w=Math.max(...rows.map(r=>r.length),...old[i].map(r=>r.length),1);
+   const vals=rows.map(r=>r.concat(Array(w-r.length).fill('')));
+   for(let n=rows.length;n<old[i].length+20;n++)vals.push(Array(w).fill(''));
+   return {range:`'${TAB[k]}'!A1`,values:vals};
+  }).concat(kinds.map(k=>({range:`'${TAB.sync}'!A${syncRow(k)}:B${syncRow(k)}`,values:[[TAB[k],rev[k]]]})));
   await g(`${SHEETS}${sid}/values:batchUpdate`,{method:'POST',body:JSON.stringify({valueInputOption:'RAW',data})});
-  kinds.forEach(k=>{delete gone[k]});
+  kinds.forEach(k=>{delete gone[k];if(k!=='cfg')noteSynced(k,t0)});
+  try{
+   const chk=await g(`${SHEETS}${sid}/values/${encodeURIComponent(syncRange)}`);
+   const now=chk.values||[];
+   let lost=false;
+   kinds.forEach(k=>{const r=now[syncRow(k)-1]||[];if(r[1]!==rev[k]&&raced<3){lost=true;dirty.add(k);if(k!=='cfg'){seen[k]=[];syncAt[k]=0}}}); // overwritten: keep every local row and write again
+   raced=lost?raced+1:0;
+  }catch(e){if(e.auth)throw e}
   setOnline(true);
- }catch(e){kinds.forEach(k=>dirty.add(k));onErr(e)}
- finally{flushing=false;saveLocal();if(!dlg.open)render();if(dirty.size&&authed())flushTimer=setTimeout(flush,3000)}
+ }catch(e){kinds.forEach(k=>dirty.add(k));if(e&&e.status===400)ensureTabs().catch(()=>{});onErr(e)} // 400: a tab was removed by hand
+ finally{flushing=false;saveLocal();if(!dlg.open)render();if(dirty.size&&authed())flushTimer=setTimeout(flush,online?1500:3000)}
 }
 function mark(kind){dirty.add(kind);saveLocal();clearTimeout(flushTimer);flushTimer=setTimeout(flush,700);if(!authed())needAuth()}
 
@@ -266,6 +293,10 @@ function sortSched(a,b){
  if(p!==q)return p<q?-1:1;
  return (a.created||0)-(b.created||0);
 }
+// Long lists show their first few entries; the rest open with a button, so the page stays short.
+const CAP={sched:8,notes:8,files:5},more={sched:false,notes:false,files:false};
+const capped=(k,a)=>more[k]||a.length<=CAP[k]+2?a:a.slice(0,CAP[k]);
+const moreBtn=(k,n,tag)=>n>CAP[k]+2?`<${tag} class="morew"><button type="button" class="more" data-more="${k}" aria-expanded="${more[k]}">${more[k]?`收合，只顯示前 ${CAP[k]} 項`:`顯示全部 ${n} 項（還有 ${n-CAP[k]} 項）`}</button></${tag}>`:'';
 function render(){
  const td=today(),d=new Date();
  $('#today').textContent=td.replace(/-/g,'/')+'（'+WD[d.getDay()]+'）';
@@ -293,14 +324,15 @@ function render(){
  const all=S.sched.slice().sort(sortSched);
  const inToday=x=>!x.done&&x.date&&x.date<=td; // done items leave the 今天 tab; 全部 still lists them
  const shown=all.filter(x=>view==='all'?true:view==='open'?!x.done:view==='today'?inToday(x):(!x.done&&x.date&&diff(x.date,td)<=7));
- $('#sched').innerHTML=shown.length?shown.map(x=>{const di=dueInfo(x.date,x.done);return `<li class="${x.done?'done':''}">
+ $('#sched').innerHTML=shown.length?capped('sched',shown).map(x=>{const di=dueInfo(x.date,x.done);return `<li class="${x.done?'done':''}">
    <button class="ck" data-ck="${esc(x.id)}" type="button" aria-label="${x.done?'標為未完成':'標為完成'}：${esc(x.title)}"></button>
    <button class="tt" data-ed="sched" data-id="${esc(x.id)}" type="button">${esc(x.title)}</button>
    ${(di||x.time||x.who||x.memo)?`<div class="mt">${di?`<span class="due ${di.c}">${esc(di.s)}${x.time?' '+esc(x.time):''}</span>`:x.time?`<span class="due">${esc(x.time)}</span>`:''}${x.who?`<span>${esc(x.who)}</span>`:''}${x.memo?`<span>${esc(x.memo)}</span>`:''}</div>`:''}
-  </li>`}).join(''):`<li class="empty">${S.sched.length?(view==='today'?'今天沒有排程事項':'這個範圍沒有事項'):'尚無排程。新增第一件事項，日期到了會標示今天或逾期。'}</li>`;
+  </li>`}).join('')+moreBtn('sched',shown.length,'li'):`<li class="empty">${S.sched.length?(view==='today'?'今天沒有排程事項':'這個範圍沒有事項'):'尚無排程。新增第一件事項，日期到了會標示今天或逾期。'}</li>`;
  const open=all.filter(x=>!x.done),late=open.filter(x=>x.date&&x.date<td).length,dueT=open.filter(x=>x.date===td).length;
  $('#scSum').textContent=S.sched.length?`未完成 ${open.length}${dueT?` · 今天 ${dueT}`:''}${late?` · 逾期 ${late}`:''}`:'';
  for(const b of $('#views').children)if(b.dataset.v==='today')b.textContent=dueT+late?`今天 ${dueT+late}`:'今天';
+ $('#nSc').textContent=dueT+late?String(dueT+late):'';
 
  const nt=S.notes.slice().sort((a,b)=>(!!b.pin-!!a.pin)||((b.updated||0)-(a.updated||0)));
  const ncs=sortedNcats(),orphan=x=>!ncatById(x.cat),nOrph=nt.filter(orphan).length;
@@ -312,7 +344,7 @@ function render(){
  $('#ncHead').innerHTML=cur?`<b>${esc(cur.name)}</b><button type="button" data-ed="ncats" data-id="${esc(cur.id)}">改名 / 刪除分類</button>`:'';
  $('#ncHead').hidden=!cur;
  const ntShown=nt.filter(x=>nfilter==='all'||(nfilter==='none'?orphan(x):x.cat===nfilter));
- $('#notes').innerHTML=ntShown.length?ntShown.map(x=>`<div class="nt ${x.pin?'pin':''}">${nfilter==='all'&&ncatById(x.cat)?`<span class="ntag">${esc(ncatById(x.cat).name)}</span>`:''}<button class="tt" data-ed="notes" data-id="${esc(x.id)}" type="button">${esc(x.title)}</button>${x.body?`<p>${esc(x.body)}</p>`:''}${okUrl(x.url)?`<a href="${esc(x.url)}" target="_blank" rel="noopener">參考連結 →</a>`:''}</div>`).join(''):nt.length?'<p class="empty">這個分類還沒有備註。</p>':'<p class="empty">尚無備註。可記規範條文、聯絡窗口、會議結論或圖說版次。</p>';
+ $('#notes').innerHTML=ntShown.length?capped('notes',ntShown).map(x=>`<div class="nt ${x.pin?'pin':''}">${nfilter==='all'&&ncatById(x.cat)?`<span class="ntag">${esc(ncatById(x.cat).name)}</span>`:''}<button class="tt" data-ed="notes" data-id="${esc(x.id)}" type="button">${esc(x.title)}</button>${x.body?`<p>${esc(x.body)}</p>`:''}${okUrl(x.url)?`<a href="${esc(x.url)}" target="_blank" rel="noopener">參考連結 →</a>`:''}</div>`).join('')+moreBtn('notes',ntShown.length,'div'):nt.length?'<p class="empty">這個分類還沒有備註。</p>':'<p class="empty">尚無備註。可記規範條文、聯絡窗口、會議結論或圖說版次。</p>';
  $('#ntSum').textContent=nt.length?nt.length+' 則':'';
 
  const lowest=st.filter(x=>num(x.total)&&num(x.done)<num(x.total)).sort((a,b)=>num(a.done)/num(a.total)-num(b.done)/num(b.total))[0];
@@ -333,6 +365,7 @@ function render(){
 // One row per trade per day (e.g. 粗工 ×2 扣景觀). The month view groups rows by day and totals
 // 工 and overtime by trade and by who pays, for 扣款 and 請款.
 let lmonth=lsGet(LS+'.lm')||today().slice(0,7),lastLaborDate='';
+const LCAP=7;let lopen=new Map(),lall=false; // per day: shown open or closed; show every day of the month
 const fq=n=>String(Math.round(num(n)*100)/100);
 function laborLine(x){return `${x.task?x.task+' ':''}${x.trade||'點工'}*${fq(x.qty)}${x.party?`（${x.party}）`:''}${num(x.ot)?`，加班 ${fq(x.ot)} 小時`:''}${x.memo?`［${x.memo}］`:''}`}
 function renderLabor(){
@@ -342,7 +375,14 @@ function renderLabor(){
  const tot=rows.reduce((a,x)=>a+num(x.qty),0),otH=rows.reduce((a,x)=>a+num(x.qty)*num(x.ot),0);
  $('#lSum').textContent=S.labor.length?`本月 ${fq(tot)} 工${otH?` · 加班 ${fq(otH)} 工時`:''}`:'';
  const days=[];for(const x of rows){const l=days[days.length-1];if(l&&l.d===x.date)l.items.push(x);else days.push({d:x.date,items:[x]})}
- $('#lList').innerHTML=days.length?days.map(dy=>`<div class="lday"><h3>${dy.d.slice(5).replace('-','/')}（${WD[parse(dy.d).getDay()]}）<small>${fq(dy.items.reduce((a,x)=>a+num(x.qty),0))} 工</small><button type="button" class="ladd" data-ladd="${esc(dy.d)}" aria-label="${esc(dy.d)} 再加一筆">＋ 同日</button></h3><ul>${dy.items.map(x=>`<li><button type="button" class="lrow" data-ed="labor" data-id="${esc(x.id)}"><b>${esc(x.trade||'點工')} ×${fq(x.qty)}</b>${num(x.ot)?`<span class="lot">加班 ${fq(x.ot)} 小時</span>`:''}${x.party?`<span class="lp">${esc(x.party)}</span>`:''}${x.task?`<span class="lt">${esc(x.task)}</span>`:''}${x.memo?`<span class="lm">${esc(x.memo)}</span>`:''}</button></li>`).join('')}</ul></div>`).join(''):`<p class="empty">${y} 年 ${m} 月還沒有點工紀錄。按「＋ 新增點工」，一天有多種工種就分多筆記（例如 打石工 ×1、粗工 ×2）。</p>`;
+ days.reverse(); // newest day on top
+ const newest=days[0]&&days[0].d,isOpen=d=>lopen.has(d)?lopen.get(d):d===newest;
+ const vis=lall||days.length<=LCAP+1?days:days.slice(0,LCAP);
+ const brief=xs=>{const m=new Map();for(const x of xs){const k=x.trade||'點工';m.set(k,(m.get(k)||0)+num(x.qty))}return [...m].map(([k,q])=>`${k}×${fq(q)}`).join('、')+(xs.some(x=>num(x.ot))?' · 有加班':'')};
+ $('#lList').innerHTML=days.length?vis.map(dy=>{const o=isOpen(dy.d);return `<div class="lday"><h3><button type="button" class="lsum" data-lday="${esc(dy.d)}" aria-expanded="${o}">${dy.d.slice(5).replace('-','/')}（${WD[parse(dy.d).getDay()]}）<small>${fq(dy.items.reduce((a,x)=>a+num(x.qty),0))} 工 · ${dy.items.length} 筆</small>${o?'':`<span class="lbrief">${esc(brief(dy.items))}</span>`}</button><button type="button" class="ladd" data-ladd="${esc(dy.d)}" aria-label="${esc(dy.d)} 再加一筆">＋ 同日</button></h3>${o?`<ul>${dy.items.map(x=>`<li><button type="button" class="lrow" data-ed="labor" data-id="${esc(x.id)}"><b>${esc(x.trade||'點工')} ×${fq(x.qty)}</b>${num(x.ot)?`<span class="lot">加班 ${fq(x.ot)} 小時</span>`:''}${x.party?`<span class="lp">${esc(x.party)}</span>`:''}${x.task?`<span class="lt">${esc(x.task)}</span>`:''}${x.memo?`<span class="lm">${esc(x.memo)}</span>`:''}</button></li>`).join('')}</ul>`:''}</div>`}).join('')
+  +(days.length>LCAP+1?`<div class="morew"><button type="button" class="more" data-lall aria-expanded="${lall}">${lall?`收合，只顯示最近 ${LCAP} 天`:`顯示本月其他 ${days.length-LCAP} 天`}</button></div>`:'')
+  +`<p class="lhint">新的日期在上面；點日期可展開或收起明細。</p>`
+  :`<p class="empty">${y} 年 ${m} 月還沒有點工紀錄。按「＋ 新增點工」，一天有多種工種就分多筆記（例如 打石工 ×1、粗工 ×2）。</p>`;
  const group=key=>{const g=new Map();for(const x of rows){const k=key(x)||'（未填）';const v=g.get(k)||{q:0,o:0};v.q+=num(x.qty);v.o+=num(x.qty)*num(x.ot);g.set(k,v)}return [...g].sort((a,b)=>b[1].q-a[1].q)};
  const tbl=(title,arr)=>`<table class="ltab"><caption>${title}</caption><thead><tr><th scope="col">${title.slice(1)}</th><th scope="col">工</th><th scope="col">加班工時</th></tr></thead><tbody>${arr.map(([k,v])=>`<tr><th scope="row">${esc(k)}</th><td>${fq(v.q)}</td><td>${v.o?fq(v.o):'—'}</td></tr>`).join('')}</tbody><tfoot><tr><th scope="row">合計</th><td>${fq(tot)}</td><td>${otH?fq(otH):'—'}</td></tr></tfoot></table>`;
  $('#lStat').innerHTML=rows.length?tbl('依工種',group(x=>x.trade))+tbl('依對象',group(x=>x.party)):'';
@@ -353,11 +393,21 @@ function laborText(){
  const by=new Map();for(const x of rows){if(!by.has(x.date))by.set(x.date,[]);by.get(x.date).push(x)}
  return [...by].map(([d,xs])=>`${d.slice(5).replace('-','/')}(${WD[parse(d).getDay()]})：${xs.map(laborLine).join('、')}`).join('\n');
 }
-const shiftMonth=n=>{const [y,m]=lmonth.split('-').map(Number);const d=new Date(y,m-1+n,1);lmonth=ymOf(d);lsSet(LS+'.lm',lmonth);render()};
+const shiftMonth=n=>{const [y,m]=lmonth.split('-').map(Number);const d=new Date(y,m-1+n,1);lmonth=ymOf(d);lsSet(LS+'.lm',lmonth);lopen.clear();lall=false;render()};
 $('#lPrev').addEventListener('click',()=>shiftMonth(-1));
 $('#lNext').addEventListener('click',()=>shiftMonth(1));
 $('#lCopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(laborText());toast('已複製本月點工文字，可貼到 LINE 或報表',false)}catch(_){toast('無法存取剪貼簿',false)}});
-document.addEventListener('click',e=>{const b=e.target.closest('[data-ladd]');if(b){lastLaborDate=b.dataset.ladd;openDlg('labor')}});
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-ladd]');if(b){lastLaborDate=b.dataset.ladd;openDlg('labor');return}
+ const t=e.target.closest('[data-lday]');if(t){const d=t.dataset.lday;lopen.set(d,t.getAttribute('aria-expanded')!=='true');render();document.querySelector(`[data-lday="${CSS.escape(d)}"]`)?.focus();return}
+ if(e.target.closest('[data-lall]')){lall=!lall;render();if(!lall)$('#labor').scrollIntoView({block:'start'})}
+});
+// after saving a row, show its day opened, even when it is older than the latest few days
+function showLaborDay(d){
+ lopen.set(d,true);
+ const ds=[...new Set(S.labor.filter(x=>(x.date||'').slice(0,7)===lmonth).map(x=>x.date))].sort().reverse();
+ if(ds.indexOf(d)>=LCAP)lall=true;
+}
 
 // ---------- 檔案位置 ----------
 // Where each spreadsheet (e.g. 數量計算表 .xlsx) lives on the PC / NAS. A web page may not open a
@@ -374,16 +424,16 @@ function renderFiles(){
  const q=fq2.trim().toLowerCase();
  const shown=all.filter(x=>(ftype==='all'||(x.type||'未分類')===ftype)&&(!q||[x.name,x.type,x.path,x.fname,x.ver,x.memo].some(v=>String(v||'').toLowerCase().includes(q))));
  $('#fSum').textContent=all.length?`${all.length} 筆`:'';
- $('#fList').innerHTML=shown.length?shown.map(x=>`<li class="fi">
+ $('#fList').innerHTML=shown.length?capped('files',shown).map(x=>`<li class="fi">
   <div class="fh"><button type="button" class="tt" data-ed="files" data-id="${esc(x.id)}">${esc(x.name)}</button>${x.type?`<span class="lp">${esc(x.type)}</span>`:''}${x.ver?`<span class="fv">${esc(x.ver)}</span>`:''}</div>
   <code class="fp">${esc(fullPath(x))}</code>
   ${x.memo?`<p class="fm">${esc(x.memo)}</p>`:''}
   <div class="fa"><button type="button" class="btn" data-fcp="${esc(x.id)}" data-w="dir">複製資料夾路徑</button>${x.fname?`<button type="button" class="btn" data-fcp="${esc(x.id)}" data-w="file">複製檔案路徑</button>`:''}${okUrl(x.url)?`<a class="btn" href="${esc(x.url)}" target="_blank" rel="noopener">開啟雲端檔案 →</a>`:''}<button type="button" class="lk" data-ed="files" data-id="${esc(x.id)}">編輯</button></div>
- </li>`).join(''):`<li class="empty">${all.length?'找不到符合的檔案。':'尚無紀錄。按「＋ 新增檔案位置」，填檔名用途與資料夾路徑（例：D:\\亞灣\\數量計算\\景觀），以後在這裡搜尋就找得到。'}</li>`;
+ </li>`).join('')+moreBtn('files',shown.length,'li'):`<li class="empty">${all.length?'找不到符合的檔案。':'尚無紀錄。按「＋ 新增檔案位置」，填檔名用途與資料夾路徑（例：D:\\亞灣\\數量計算\\景觀），以後在這裡搜尋就找得到。'}</li>`;
 }
-$('#fQ').addEventListener('input',e=>{fq2=e.target.value;lsSet(LS+'.fq',fq2);renderFiles()});
+$('#fQ').addEventListener('input',e=>{fq2=e.target.value;more.files=false;lsSet(LS+'.fq',fq2);renderFiles()});
 document.addEventListener('click',async e=>{
- const t=e.target.closest('[data-ft]');if(t){ftype=t.dataset.ft;lsSet(LS+'.ft',ftype);renderFiles();return}
+ const t=e.target.closest('[data-ft]');if(t){ftype=t.dataset.ft;more.files=false;lsSet(LS+'.ft',ftype);renderFiles();return}
  const c=e.target.closest('[data-fcp]');if(!c)return;
  const x=S.files.find(f=>f.id===c.dataset.fcp);if(!x)return;
  const v=c.dataset.w==='file'?fullPath(x):String(x.path||'').trim();
@@ -393,7 +443,8 @@ document.addEventListener('click',async e=>{
 // ---------- photos ----------
 // Files go to Drive: <station>照片/<分類>/YYYYMMDD_HHMM_name, small previews to <station>照片/_縮圖.
 // The sheet's 現場照片 tab keeps one row per photo with its taken time, note and Drive ids.
-let pcat=lsGet(LS+'.pcat')||'',porder=lsGet(LS+'.porder')||'asc';
+let pcat=lsGet(LS+'.pcat')||'',porder=lsGet(LS+'.porder')||'desc';
+const PSTEP=matchMedia('(max-width:520px)').matches?12:24;let plimit=PSTEP; // the most recent photos of a category; earlier ones load on request
 let pq=lsGet(LS+'.pq')||(lsGet(LS+'.pcompress')==='0'?'orig':'1920');
 let quota=null,sizesChecked=false;
 let uploading=false,phNote='';
@@ -415,17 +466,19 @@ function renderPhotos(){
  const cat=catById(pcat);
  if(!cat){$('#pgrid').innerHTML='<p class="empty">尚無分類，先按「＋ 分類」新增。</p>';return}
  const list=S.photos.filter(p=>p.cat===cat.id).sort((a,b)=>((a.taken||'')<(b.taken||'')?-1:(a.taken||'')>(b.taken||'')?1:(a.created||0)-(b.created||0)));
- if(porder==='desc')list.reverse();
  const live=list.filter(p=>!p.arch),narch=list.length-live.length;
  const head=`<div class="pcat"><b>${esc(cat.name)}</b><span>${list.length} 張${live.length?' · '+mb(live.reduce((a,p)=>a+(num(p.size)||0),0)):''}${narch?` · 已封存 ${narch} 張`:''}</span><button data-ed="pcats" data-id="${esc(cat.id)}" type="button">改名 / 刪除分類</button>${live.length?`<button type="button" data-arc="${esc(cat.id)}">封存原圖…</button>`:''}${cat.folder?`<a href="https://drive.google.com/drive/folders/${encodeURIComponent(cat.folder)}" target="_blank" rel="noopener">在雲端硬碟開啟資料夾 →</a>`:''}</div>`;
  if(!list.length){$('#pgrid').innerHTML=head+`<p class="empty">這個分類還沒有照片。${authed()?'按「＋ 上傳照片」，手機可直接拍照或從相簿選。':'登入 Google 後即可上傳，手機可直接拍照或從相簿選。'}</p>`;return}
- const days=[];for(const p of list){const k=(p.taken||'').slice(0,10)||'未知日期';const last=days[days.length-1];if(last&&last.k===k)last.items.push(p);else days.push({k,items:[p]})}
- $('#pgrid').innerHTML=head+days.map(dy=>`<h3 class="pday">${isDate(dy.k)?dy.k.replace(/-/g,'/')+'（'+WD[parse(dy.k).getDay()]+'）':esc(dy.k)} <small>${dy.items.length} 張</small></h3><div class="pgrid">${dy.items.map(p=>{
+ const vis=list.slice(-plimit);if(porder==='desc')vis.reverse();
+ const left=list.length-vis.length,moreP=left?`<div class="pmore"><button type="button" class="more" data-pmore>顯示較早的照片（還有 ${left} 張）</button></div>`:'';
+ const days=[];for(const p of vis){const k=(p.taken||'').slice(0,10)||'未知日期';const last=days[days.length-1];if(last&&last.k===k)last.items.push(p);else days.push({k,items:[p]})}
+const before=porder==='asc'?moreP:'',after=porder==='asc'?'':moreP;
+ $('#pgrid').innerHTML=head+before+days.map(dy=>`<h3 class="pday">${isDate(dy.k)?dy.k.replace(/-/g,'/')+'（'+WD[parse(dy.k).getDay()]+'）':esc(dy.k)} <small>${dy.items.length} 張</small></h3><div class="pgrid">${dy.items.map(p=>{
   const u=p.thumb&&thumbs.get(p.thumb);
   const im=p.thumb?`<img data-th="${esc(p.thumb)}" ${u?`src="${esc(u)}"`:''} alt="">`:`<span class="noth">${p.arch?'無縮圖':'無縮圖，點此看原圖'}</span>`;
   const box=p.arch?`<button class="pim" type="button" data-ed="photos" data-id="${esc(p.id)}" aria-label="已封存照片 ${esc(p.taken)}，原圖在 ${esc(p.arch)}">${im}<span class="arcb">已封存</span></button>`
    :`<a class="pim" href="https://drive.google.com/file/d/${encodeURIComponent(p.file)}/view" target="_blank" rel="noopener" aria-label="開啟原圖 ${esc(p.taken)} ${esc(p.memo||p.name||'')}">${im}</a>`;
-  return `<figure class="ph">${box}<figcaption><span class="pt">${esc((p.taken||'').slice(11)||'—')}</span><button class="ped" data-ed="photos" data-id="${esc(p.id)}" type="button" aria-label="編輯照片 ${esc(p.taken)}">編輯</button>${p.memo?`<span class="pm2">${esc(p.memo)}</span>`:''}${p.arch?`<span class="pm2 parc">原圖：${esc(p.arch)}</span>`:''}</figcaption></figure>`}).join('')}</div>`).join('');
+  return `<figure class="ph">${box}<figcaption><span class="pt">${esc((p.taken||'').slice(11)||'—')}</span><button class="ped" data-ed="photos" data-id="${esc(p.id)}" type="button" aria-label="編輯照片 ${esc(p.taken)}">編輯</button>${p.memo?`<span class="pm2">${esc(p.memo)}</span>`:''}${p.arch?`<span class="pm2 parc">原圖：${esc(p.arch)}</span>`:''}</figcaption></figure>`}).join('')}</div>`).join('')+after;
  observeThumbs();
 }
 function observeThumbs(){
@@ -577,7 +630,7 @@ async function renameFolder(cat){
 }
 $('#phUp').addEventListener('click',()=>{if(!authed()||!sid){needAuth();phMsg('請先按上方「用 Google 登入」，照片才能存到雲端硬碟。');return}$('#phFile').click()});
 $('#phFile').addEventListener('change',e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)uploadAll(fs)});
-$('#phOrder').addEventListener('click',()=>{porder=porder==='asc'?'desc':'asc';lsSet(LS+'.porder',porder);render()});
+$('#phOrder').addEventListener('click',()=>{porder=porder==='asc'?'desc':'asc';plimit=PSTEP;lsSet(LS+'.porder',porder);render()});
 $('#phQ').addEventListener('change',e=>{pq=e.target.value;lsSet(LS+'.pq',pq)});
 
 // ---------- storage use ----------
@@ -813,7 +866,7 @@ $('#frm').addEventListener('submit',e=>{
  if(i<0)S[kind].push(n);else S[kind][i]=n;
  mark(kind);
  if(kind==='pcats'){if(!item)pcat=n.id,lsSet(LS+'.pcat',pcat);else if(item.name!==n.name){mark('photos');renameFolder(n)}}
- if(kind==='labor'){lastLaborDate=n.date;if(n.date&&n.date.slice(0,7)!==lmonth){lmonth=n.date.slice(0,7);lsSet(LS+'.lm',lmonth)}}
+ if(kind==='labor'){lastLaborDate=n.date;if(n.date&&n.date.slice(0,7)!==lmonth){lmonth=n.date.slice(0,7);lsSet(LS+'.lm',lmonth);lopen.clear();lall=false}if(n.date)showLaborDay(n.date)}
  if(kind==='ncats'){if(!item){nfilter=n.id;lsSet(LS+'.nf',nfilter)}else if(item.name!==n.name)mark('notes')}
  if(kind==='photos'&&item&&item.cat!==n.cat&&!n.arch){const to=catById(n.cat);if(to)movePhoto(n,catById(item.cat),to)}
  render();
@@ -858,15 +911,19 @@ $('#impFrm').addEventListener('submit',e=>{
 // ---------- toast ----------
 let tt;
 function toast(s,undo){$('#toastT').textContent=s;$('#toastU').hidden=!undo;const el=$('#toast');el.style.display='flex';clearTimeout(tt);tt=setTimeout(()=>el.style.display='none',6000)}
-$('#toastU').addEventListener('click',()=>{$('#toast').style.display='none';if(!lastDel)return;const{kind,item,moved}=lastDel;lastDel=null;S[kind].push(item);unGone(kind,item.id);mark(kind);if(moved&&moved.length){const now=Date.now();S.notes=S.notes.map(x=>moved.includes(x.id)?{...x,cat:item.id,updated:now}:x);mark('notes')}if(kind==='photos')trashFiles(item,false);render()});
+$('#toastU').addEventListener('click',()=>{$('#toast').style.display='none';if(!lastDel)return;
+ if(lastDel.ck){const id=lastDel.ck;lastDel=null;S.sched=S.sched.map(x=>x.id===id?{...x,done:false,updated:Date.now()}:x);mark('sched');render();return}
+ const{kind,item,moved}=lastDel;lastDel=null;S[kind].push(item);unGone(kind,item.id);mark(kind);if(moved&&moved.length){const now=Date.now();S.notes=S.notes.map(x=>moved.includes(x.id)?{...x,cat:item.id,updated:now}:x);mark('notes')}if(kind==='photos')trashFiles(item,false);render()});
 
 // ---------- events ----------
 document.addEventListener('click',e=>{
  const a=e.target.closest('[data-add]');if(a)return openDlg(a.dataset.add);
  const ed=e.target.closest('[data-ed]');if(ed){const it=S[ed.dataset.ed].find(x=>x.id===ed.dataset.id);if(it)openDlg(ed.dataset.ed,it);return}
  const ar=e.target.closest('[data-arc]');if(ar)return openArc(ar.dataset.arc);
- const nf=e.target.closest('[data-nf]');if(nf){nfilter=nf.dataset.nf;lsSet(LS+'.nf',nfilter);render();return}
- const pc=e.target.closest('[data-pc]');if(pc){pcat=pc.dataset.pc;lsSet(LS+'.pcat',pcat);phMsg('');render();return}
+ const mo=e.target.closest('[data-more]');if(mo){const k=mo.dataset.more;more[k]=!more[k];render();if(!more[k])document.getElementById(k==='sched'?'sec-sc':k==='notes'?'sec-nt':'files').scrollIntoView({block:'start'});return}
+ const nf=e.target.closest('[data-nf]');if(nf){nfilter=nf.dataset.nf;more.notes=false;lsSet(LS+'.nf',nfilter);render();return}
+ if(e.target.closest('[data-pmore]')){plimit+=PSTEP;render();return}
+ const pc=e.target.closest('[data-pc]');if(pc){pcat=pc.dataset.pc;plimit=PSTEP;lsSet(LS+'.pcat',pcat);phMsg('');render();return}
  const pm=e.target.closest('[data-pm]');if(pm){
   const it=S.stats.find(x=>x.id===pm.dataset.id);if(!it)return;
   const t=num(it.total);let v=num(it.done)+Number(pm.dataset.pm);v=Math.max(0,t?Math.min(t,v):v);if(v===num(it.done))return;
@@ -875,9 +932,9 @@ document.addEventListener('click',e=>{
  const ck=e.target.closest('[data-ck]');if(ck){
   const it=S.sched.find(x=>x.id===ck.dataset.ck);if(!it)return;
   const n={...it,done:!it.done,updated:Date.now()};S.sched=S.sched.map(x=>x.id===n.id?n:x);mark('sched');render();
-  if(n.done)toast('已完成「'+n.title+'」',false);return}
+  if(n.done){lastDel={ck:n.id};toast('已完成「'+n.title+'」'+(view==='today'?'，已移出今天':''),true)}return}
 });
-$('#views').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;view=b.dataset.v;lsSet(LS+'.view',view);render()});
+$('#views').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;view=b.dataset.v;more.sched=false;lsSet(LS+'.view',view);render()});
 $('#renameBtn').addEventListener('click',()=>openDlg('cfg',S.cfg));
 $('#copyBtn').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(JSON.stringify({stats:S.stats,sched:S.sched,notes:S.notes,ncats:S.ncats,links:S.links,pcats:S.pcats,photos:S.photos,labor:S.labor,files:S.files,cfg:{title:S.cfg.title}},null,1));toast('已複製 JSON 備份',false)}catch(_){toast('無法存取剪貼簿',false)}});
 
@@ -885,6 +942,25 @@ $('#copyBtn').addEventListener('click',async()=>{try{await navigator.clipboard.w
 setInterval(()=>{if(document.visibilityState==='visible'&&authed()&&!dlg.open&&!imp.open&&!dirty.size&&!uploading)load();else if(!dlg.open)render()},60000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&authed()&&!dirty.size&&!uploading)load()});
 window.addEventListener('online',()=>{if(dirty.size)flush()});
+
+// ---------- folding & jump bar ----------
+let folded=new Set();try{folded=new Set(JSON.parse(lsGet(LS+'.fold')||'[]'))}catch(_){}
+function applyFold(){
+ document.querySelectorAll('[data-fold]').forEach(b=>{
+  const id=b.dataset.fold,f=folded.has(id),sec=document.getElementById(id);
+  if(sec)sec.classList.toggle('folded',f);
+  b.setAttribute('aria-expanded',String(!f));b.textContent=f?'展開':'收合';
+  b.setAttribute('aria-label',(f?'展開':'收合')+(sec&&sec.querySelector('h2 span')?sec.querySelector('h2 span').textContent:''));
+ });
+}
+const setFold=(id,f)=>{if(f)folded.add(id);else folded.delete(id);lsSet(LS+'.fold',JSON.stringify([...folded]));applyFold()};
+document.addEventListener('click',e=>{
+ const f=e.target.closest('[data-fold]');if(f){setFold(f.dataset.fold,!folded.has(f.dataset.fold));return}
+ const a=e.target.closest('a[href^="#"]');if(a&&a.getAttribute('href').length>1&&folded.has(a.getAttribute('href').slice(1)))setFold(a.getAttribute('href').slice(1),false); // jumping to a folded section opens it
+});
+$('#toTop').addEventListener('click',()=>window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'}));
+if(location.hash&&folded.has(location.hash.slice(1)))setFold(location.hash.slice(1),false);
+applyFold();
 
 render();
 initGis();
