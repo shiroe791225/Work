@@ -220,7 +220,7 @@ async function flush(){
    const rows=k==='cfg'?[['key','value'],...Object.entries(S.cfg).map(([a,b])=>[a,String(b??'')])]:toRows(k);
    const w=Math.max(...rows.map(r=>r.length),...old[i].map(r=>r.length),1);
    const vals=rows.map(r=>r.concat(Array(w-r.length).fill('')));
-   for(let n=rows.length;n<old[i].length+20;n++)vals.push(Array(w).fill(''));
+   for(let n=rows.length;n<old[i].length;n++)vals.push(Array(w).fill(''));
    return {range:`'${TAB[k]}'!A1`,values:vals};
   }).concat(kinds.map(k=>({range:`'${TAB.sync}'!A${syncRow(k)}:B${syncRow(k)}`,values:[[TAB[k],rev[k]]]})));
   await g(`${SHEETS}${sid}/values:batchUpdate`,{method:'POST',body:JSON.stringify({valueInputOption:'RAW',data})});
