@@ -47,6 +47,10 @@ const UPLOAD='https://www.googleapis.com/upload/drive/v3/files';
 const ABOUT='https://www.googleapis.com/drive/v3/about';
 const LS='workstation.web.v1';
 const CLIENT_ID=((window.WS_CONFIG||{}).clientId||'').trim();
+// Pages: the station home (統計 / 記錄 / 備註) and one page per larger tool, each with its own address
+// (/tasks, /labor, /files, /photos). Switching pages keeps this document, so the Google sign-in stays.
+const PAGES={tasks:'專案任務',labor:'點工紀錄',files:'檔案位置',photos:'現場照片'};
+let PAGE=PAGES[document.documentElement.dataset.page]?document.documentElement.dataset.page:'home';
 
 // ---------- helpers ----------
 const $=s=>document.querySelector(s);
@@ -311,12 +315,20 @@ function render(){
  const td=today(),d=new Date();
  $('#today').textContent=td.replace(/-/g,'/')+'（'+WD[d.getDay()]+'）';
  const title=(S.cfg&&S.cfg.title)||'亞灣工作站';
- $('#stName').textContent=title;document.title=title;
+ $('#stName').textContent=PAGE==='home'?title:PAGES[PAGE];document.title=PAGE==='home'?title:PAGES[PAGE]+'｜'+title;
+ $('#crumbT').textContent=title;
+ document.querySelectorAll('#secnav [data-go]').forEach(x=>{if(x.dataset.go===PAGE)x.setAttribute('aria-current','page');else x.removeAttribute('aria-current')});
  $('#sync').textContent=online?(dirty.size?'儲存中…':'已同步 Google 試算表'):(dirty.size?'有變更未上傳':'尚未登入 Google');
 
- $('#launch').innerHTML=SYSTEMS.map(s=>`<a class="tile" href="${s.u}" target="_blank" rel="noopener"><span class="k">${s.k}</span><span class="n">${s.n}</span><span class="d">${s.d}</span><span class="go">開啟 →</span></a>`).join('')
+ const tOpen=S.tasks.filter(x=>x.status!=='已完成'),tHot=tOpen.filter(x=>x.due&&x.due<=td).length;
+ const mon=td.slice(0,7),lq=S.labor.filter(x=>(x.date||'').slice(0,7)===mon).reduce((s,x)=>s+num(x.qty),0),pNew=S.photos.filter(p=>!p.arch&&p.file&&!num(p.dl)).length;
+ const pgTile=(p,d,c,hot)=>`<a class="tile pg" href="/${p}" data-go="${p}"><span class="k">工作站頁面</span><span class="n">${PAGES[p]}</span><span class="c${hot?' hot':''}">${c}</span><span class="d">${d}</span><span class="go">前往 →</span></a>`;
+ $('#launch').innerHTML=pgTile('tasks','依負責人、專案、狀態追蹤',tOpen.length?`未完成 ${tOpen.length}${tHot?` · 到期 ${tHot}`:''}`:'尚無任務',tHot)
+  +pgTile('labor','每日工種、人數、扣款對象',`本月 ${Math.round(lq*100)/100} 工`)
+  +pgTile('files','xlsx 存放資料夾與完整路徑',`${S.files.length} 筆`)
+  +pgTile('photos','依分類、拍攝時間整理',`${S.photos.length} 張${pNew?` · 未備份 ${pNew}`:''}`)
+  +SYSTEMS.map(s=>`<a class="tile" href="${s.u}" target="_blank" rel="noopener"><span class="k">${s.k}</span><span class="n">${s.n}</span><span class="d">${s.d}</span><span class="go">開啟 →</span></a>`).join('')
   +S.links.slice().sort((a,b)=>(a.created||0)-(b.created||0)).map(l=>`<div class="tile own">${okUrl(l.url)?`<a href="${esc(l.url)}" target="_blank" rel="noopener" style="text-decoration:none;display:flex;flex-direction:column;gap:4px;flex:1"><span class="k">自訂入口</span><span class="n">${esc(l.name)}</span><span class="d">${esc(l.desc||'')}</span><span class="go">開啟 →</span></a>`:`<span class="n">${esc(l.name)}</span><span class="d">網址無效</span>`}<button class="x" data-ed="links" data-id="${esc(l.id)}" type="button" aria-label="編輯 ${esc(l.name)}">編輯</button></div>`).join('')
-  +`<a class="tile" href="#files"><span class="k">檔案索引</span><span class="n">數量計算表位置</span><span class="d">xlsx 存放資料夾與完整路徑${S.files.length?` · ${S.files.length} 筆`:''}</span><span class="go">前往 ↓</span></a>`
   +`<button class="tile add" data-add="links" type="button">＋ 加入其他網頁入口</button>`;
 
  const st=S.stats.slice().sort((a,b)=>(a.created||0)-(b.created||0));
@@ -1045,7 +1057,7 @@ window.addEventListener('online',()=>{if(dirty.size)flush()});
 let folded=new Set();try{folded=new Set(JSON.parse(lsGet(LS+'.fold')||'[]'))}catch(_){}
 function applyFold(){
  document.querySelectorAll('[data-fold]').forEach(b=>{
-  const id=b.dataset.fold,f=folded.has(id),sec=document.getElementById(id);
+  const id=b.dataset.fold,f=folded.has(id)&&!PAGES[id],sec=document.getElementById(id);
   if(sec)sec.classList.toggle('folded',f);
   b.setAttribute('aria-expanded',String(!f));b.textContent=f?'展開':'收合';
   b.setAttribute('aria-label',(f?'展開':'收合')+(sec&&sec.querySelector('h2 span')?sec.querySelector('h2 span').textContent:''));
@@ -1059,6 +1071,20 @@ document.addEventListener('click',e=>{
 $('#toTop').addEventListener('click',()=>window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'}));
 if(location.hash&&folded.has(location.hash.slice(1)))setFold(location.hash.slice(1),false);
 applyFold();
+
+function pageOf(){const s=location.pathname.replace(/^\/+|\/+$/g,'').replace(/\.html$/,''),q=new URLSearchParams(location.search).get('p');return PAGES[s]?s:PAGES[q]?q:'home'}
+function go(p,push){
+ PAGE=PAGES[p]?p:'home';document.documentElement.dataset.page=PAGE;
+ if(push)history.pushState(null,'',PAGE==='home'?'/':'/'+PAGE);
+ render();window.scrollTo(0,0);
+}
+document.addEventListener('click',e=>{
+ const a=e.target.closest('a[data-go]');if(!a||e.button||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return; // modified clicks open a new tab as usual
+ e.preventDefault();if(dlg.open)dlg.close();go(a.dataset.go,a.dataset.go!==PAGE);
+});
+window.addEventListener('popstate',()=>go(pageOf(),false));
+// old bookmarks such as /#photos open that page under its own address
+if(PAGE!=='home'&&pageOf()!==PAGE)history.replaceState(null,'','/'+PAGE);
 
 render();
 initGis();

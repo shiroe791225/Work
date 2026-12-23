@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="/page.js"></script>
 <title>亞灣工作站</title>
 <meta name="claude:search" content="A work station hub page for a construction site office. The top row links out to the to-do board, the site progress report board and the deadline schedule sheet. Below, one ruled table with three columns: a status statistics table with progress counts, a numbered schedule of upcoming items with dates, and reference notes, plus site photos grouped by area and sorted by the time taken, saved to a spreadsheet in the signed-in Google Drive. Also called a dashboard, launcher, home page or command center.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -255,6 +256,21 @@ button.pim{border:0;padding:0;width:100%;position:relative;cursor:pointer}
 @media(max-width:520px){.pgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}}
 @media(max-width:520px){.launch{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding-bottom:14px}.tile{min-height:0;padding:10px 12px 8px;border-top-width:4px}.tile .n{font-size:16px}.tile .d{display:none}.tile .go{font-size:13px}.tile.add{min-height:52px;font-size:14px}}
 [hidden]{display:none!important}
+/* pages: home shows the station board, each tool has its own page */
+html[data-page=home] main>[data-pg]:not([data-pg=home]),html[data-page=tasks] main>[data-pg]:not([data-pg=tasks]),html[data-page=labor] main>[data-pg]:not([data-pg=labor]),html[data-page=files] main>[data-pg]:not([data-pg=files]),html[data-page=photos] main>[data-pg]:not([data-pg=photos]),
+html[data-page]:not([data-page=home]) .launch,html[data-page]:not([data-page=home]) #lead,html[data-page]:not([data-page=home]) #renameBtn,html[data-page=home] .crumb,html:not([data-page]) .crumb,
+html[data-page=tasks] .rwrap,html[data-page=labor] .rwrap,html[data-page=files] .rwrap,
+html[data-page=home] .snin [data-sub],html[data-page]:not([data-page=home]) .snin [data-home]{display:none!important}
+html[data-page]:not([data-page=home]) .phead h2>span[id]{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.crumb{display:inline-flex;align-items:center;min-height:40px;font-size:14px;font-weight:600;color:var(--mute);text-decoration:none;margin-bottom:2px}
+.crumb:hover{color:var(--brick)}
+.snin a[aria-current=page]{border-bottom-color:var(--rule)}
+.snsep{flex:none;width:1px;height:22px;background:var(--line);margin:0 4px}
+html[data-page]:not([data-page=home]) .snsep{display:none}
+.tile.pg{border-top-color:var(--brick)}
+.tile .c{font-size:14px;font-weight:700}
+.tile .c.hot{color:var(--brick)}
+
 /* section jump bar, folding, list limits */
 .secnav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);margin-bottom:14px}
 .snin{display:flex;gap:4px;align-items:center;overflow-x:auto;scrollbar-width:none;white-space:nowrap}
@@ -297,6 +313,7 @@ button.pim{border:0;padding:0;width:100%;position:relative;cursor:pointer}
 </head>
 <body>
 <header class="wrap">
+ <a class="crumb" href="/" data-go="home">← <span id="crumbT">亞灣工作站</span> 首頁</a>
  <div class="top">
   <h1><span id="stName">亞灣工作站</span><button id="renameBtn" type="button">改名稱</button></h1>
   <div class="when"><b id="today"></b><span id="sync">本機模式</span></div>
@@ -305,12 +322,12 @@ button.pim{border:0;padding:0;width:100%;position:relative;cursor:pointer}
 </header>
 
 <div class="wrap"><div class="gbar" id="gbar"><span id="gmsg">尚未連線 Google 雲端硬碟，資料暫存在此瀏覽器。</span><span><a id="sheetLink" href="#" target="_blank" rel="noopener" hidden>開啟資料試算表 →</a> <button class="gbtn" id="loginBtn" type="button">用 Google 登入</button></span></div></div>
-<div class="wrap"><div class="rbar" id="rbar" role="status" hidden><span id="rmsg"></span><span class="racts"><button class="gbtn" type="button" data-rem="go">現在下載</button><button class="lk" type="button" data-rem="later">明天再提醒</button><button class="lk" type="button" data-rem="skip">這個月先不用</button><button class="lk" type="button" data-rem="set">提醒設定</button></span></div></div>
+<div class="wrap rwrap"><div class="rbar" id="rbar" role="status" hidden><span id="rmsg"></span><span class="racts"><button class="gbtn" type="button" data-rem="go">現在下載</button><button class="lk" type="button" data-rem="later">明天再提醒</button><button class="lk" type="button" data-rem="skip">這個月先不用</button><button class="lk" type="button" data-rem="set">提醒設定</button></span></div></div>
 <nav class="wrap launch" id="launch" aria-label="系統入口"></nav>
-<nav class="secnav" id="secnav" aria-label="快速跳到區塊"><div class="wrap snin"><a href="#sec-sc">記錄<small id="nSc"></small></a><a href="#tasks">任務<small id="nTk"></small></a><a href="#sec-st">統計</a><a href="#sec-nt">備註</a><a href="#labor">點工</a><a href="#files">檔案</a><a href="#photos">照片</a><button type="button" id="toTop">↑ 頂端</button></div></nav>
+<nav class="secnav" id="secnav" aria-label="快速跳到區塊"><div class="wrap snin"><a href="/" data-go="home" data-sub>工作站首頁</a><a href="#sec-sc" data-home>記錄<small id="nSc"></small></a><a href="#sec-st" data-home>統計</a><a href="#sec-nt" data-home>備註</a><span class="snsep" aria-hidden="true"></span><a href="/tasks" data-go="tasks">任務<small id="nTk"></small></a><a href="/labor" data-go="labor">點工</a><a href="/files" data-go="files">檔案</a><a href="/photos" data-go="photos">照片</a><button type="button" id="toTop">↑ 頂端</button></div></nav>
 
 <main class="wrap">
- <div class="board">
+ <div class="board" data-pg="home">
   <div class="grid">
    <section class="col" id="sec-st" aria-labelledby="h-st">
     <h2><span id="h-st">現況統計表</span> <small id="stSum"></small><button class="fold" type="button" data-fold="sec-st" aria-controls="sec-st" aria-expanded="true">收合</button></h2>
@@ -338,9 +355,9 @@ button.pim{border:0;padding:0;width:100%;position:relative;cursor:pointer}
    </section>
   </div>
  </div>
- <section class="board tasks" id="tasks" aria-labelledby="h-tk">
+ <section class="board tasks" id="tasks" data-pg="tasks" aria-labelledby="h-tk">
   <div class="phead">
-   <h2><span id="h-tk">專案任務</span> <small id="tSum"></small><button class="fold" type="button" data-fold="tasks" aria-controls="tasks" aria-expanded="true">收合</button></h2>
+   <h2><span id="h-tk">專案任務</span> <small id="tSum"></small></h2>
    <div class="pact">
     <input class="f fsearch" id="tQ" type="search" placeholder="搜尋專案、任務、負責人" aria-label="搜尋專案任務" autocomplete="off">
     <label class="cb"><input type="checkbox" id="tHide" checked> 隱藏已完成</label>
@@ -351,9 +368,9 @@ button.pim{border:0;padding:0;width:100%;position:relative;cursor:pointer}
   <div class="views tby" id="tBy" role="group" aria-label="分組方式"><button data-tby="people" type="button">依負責人</button><button data-tby="proj" type="button">依專案</button><button data-tby="status" type="button">依狀態</button></div>
   <div id="tList"></div>
  </section>
- <section class="board labor" id="labor" aria-labelledby="h-lb">
+ <section class="board labor" id="labor" data-pg="labor" aria-labelledby="h-lb">
   <div class="phead">
-   <h2><span id="h-lb">點工紀錄</span> <small id="lSum"></small><button class="fold" type="button" data-fold="labor" aria-controls="labor" aria-expanded="true">收合</button></h2>
+   <h2><span id="h-lb">點工紀錄</span> <small id="lSum"></small></h2>
    <div class="pact">
     <span class="lnav"><button type="button" id="lPrev" aria-label="上個月">‹</button><b id="lMonth"></b><button type="button" id="lNext" aria-label="下個月">›</button></span>
     <button class="btn" id="lCopy" type="button">複製本月文字</button>
@@ -362,9 +379,9 @@ button.pim{border:0;padding:0;width:100%;position:relative;cursor:pointer}
   </div>
   <div class="lwrap"><div id="lList"></div><div id="lStat"></div></div>
  </section>
- <section class="board files" id="files" aria-labelledby="h-fl">
+ <section class="board files" id="files" data-pg="files" aria-labelledby="h-fl">
   <div class="phead">
-   <h2><span id="h-fl">檔案位置</span> <small id="fSum"></small><button class="fold" type="button" data-fold="files" aria-controls="files" aria-expanded="true">收合</button></h2>
+   <h2><span id="h-fl">檔案位置</span> <small id="fSum"></small></h2>
    <div class="pact">
     <input class="f fsearch" id="fQ" type="search" placeholder="搜尋檔名、路徑、備註" aria-label="搜尋檔案位置" autocomplete="off">
     <button class="btn pri" data-add="files" type="button">＋ 新增檔案位置</button>
@@ -374,9 +391,9 @@ button.pim{border:0;padding:0;width:100%;position:relative;cursor:pointer}
   <ul class="fl" id="fList"></ul>
   <p class="fnote">網頁不能直接打開電腦裡的資料夾：按「複製資料夾路徑」，貼到檔案總管上方的網址列再按 Enter 就會開啟。</p>
  </section>
- <section class="board photos" id="photos" aria-labelledby="h-ph">
+ <section class="board photos" id="photos" data-pg="photos" aria-labelledby="h-ph">
   <div class="phead">
-   <h2><span id="h-ph">現場照片</span> <small id="phSum"></small><button class="fold" type="button" data-fold="photos" aria-controls="photos" aria-expanded="true">收合</button></h2>
+   <h2><span id="h-ph">現場照片</span> <small id="phSum"></small></h2>
    <div class="pact">
     <label class="psel">上傳畫質 <select class="f" id="phQ"><option value="1920">省空間（1920 像素）</option><option value="2560">清楚（2560 像素）</option><option value="orig">原檔（佐證用）</option></select></label>
     <button class="btn" id="phOrder" type="button">時間：舊 → 新</button>
@@ -440,8 +457,8 @@ button.pim{border:0;padding:0;width:100%;position:relative;cursor:pointer}
 </dialog>
 <div id="toast" role="status"><span id="toastT"></span><button id="toastU" type="button">復原</button></div>
 
-<script src="config.js"></script>
+<script src="/config.js"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js"></script>
+<script src="/app.js"></script>
 </body>
 </html>
