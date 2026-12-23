@@ -14,7 +14,7 @@ const KINDS={
  photos:{t:'照片',f:[['taken','拍攝時間','datetime',1],['cat','分類','select'],['memo','說明','textarea']]},
  files:{t:'檔案位置',f:[['name','檔案名稱 / 用途','text',1],['type','類別','list'],['path','資料夾路徑（例：D:\\亞灣\\數量計算）','text',1],['fname','檔名（例：景觀數量計算.xlsx，可空白）','text'],['ver','版次 / 更新日期','text'],['url','雲端連結（https://，可空白）','url'],['memo','備註','textarea']]},
  tasks:{t:'專案任務',f:[['title','任務名稱','text',1],['proj','所屬專案','list'],['start','預計執行日期（開始）','date'],['end','預計執行日期（結束，可空白）','date'],['due','截止（交件）日期','date'],['people','負責人','people'],['status','任務狀態','opts'],['prio','優先級','opts'],['memo','備註','textarea']]},
- labor:{t:'點工紀錄',f:[['date','日期','date',1],['trade','工種','list',1],['qty','人數（工，可填 0.5）','number',1],['ot','加班時數（每人）','number'],['task','工作內容 / 地點','textarea'],['party','需求 / 扣款對象','list'],['memo','備註','text']]}
+ labor:{t:'點工紀錄',f:[['date','日期','date',1],['trade','工種','list',1],['qty','人數（工，可填 0.5）','number',1],['ot','加班時數（每人）','number'],['task','工作內容 / 地點','textarea'],['party','需求 / 扣款對象','people'],['memo','備註','text']]}
 };
 const LIST=['stats','sched','notes','ncats','links','pcats','photos','labor','files','tasks','todo'];
 // Sheet layout: one tab per kind, header row = Chinese labels, one item per row.
@@ -413,6 +413,7 @@ function render(){
 let tby=lsGet(LS+'.tby')||'people',tq=lsGet(LS+'.tq')||'',thide=lsGet(LS+'.thide')!=='0',tpreset={};
 const topen=new Map(),tmore=new Set(),TCAP=8;
 const tDone=x=>x.status==='已完成';
+const allParties=()=>[...new Set([...DEF_PARTIES,...S.labor.flatMap(x=>splitP(x.party))])];
 const allPeople=()=>[...new Set(S.tasks.flatMap(x=>splitP(x.people)))].sort((a,b)=>a.localeCompare(b,'zh-Hant'));
 const NOP='無負責人',NOPJ='未指定專案';
 const tKeys=x=>tby==='people'?(splitP(x.people).length?splitP(x.people):[NOP]):tby==='proj'?[x.proj||NOPJ]:[x.status||'待處理'];
@@ -748,13 +749,14 @@ function renderLabor(){
  const newest=days[0]&&days[0].d,isOpen=d=>lopen.has(d)?lopen.get(d):d===newest;
  const vis=lall||days.length<=LCAP+1?days:days.slice(0,LCAP);
  const brief=xs=>{const m=new Map();for(const x of xs){const k=x.trade||'點工';m.set(k,(m.get(k)||0)+num(x.qty))}return [...m].map(([k,q])=>`${k}×${fq(q)}`).join('、')+(xs.some(x=>num(x.ot))?' · 有加班':'')};
- $('#lList').innerHTML=days.length?vis.map(dy=>{const o=isOpen(dy.d);return `<div class="lday"><h3><button type="button" class="lsum" data-lday="${esc(dy.d)}" aria-expanded="${o}">${dy.d.slice(5).replace('-','/')}（${WD[parse(dy.d).getDay()]}）<small>${fq(dy.items.reduce((a,x)=>a+num(x.qty),0))} 工 · ${dy.items.length} 筆</small>${o?'':`<span class="lbrief">${esc(brief(dy.items))}</span>`}</button><button type="button" class="ladd" data-ladd="${esc(dy.d)}" aria-label="${esc(dy.d)} 再加一筆">＋ 同日</button></h3>${o?`<ul>${dy.items.map(x=>`<li><button type="button" class="lrow" data-ed="labor" data-id="${esc(x.id)}"><b>${esc(x.trade||'點工')} ×${fq(x.qty)}</b>${num(x.ot)?`<span class="lot">加班 ${fq(x.ot)} 小時</span>`:''}${x.party?`<span class="lp">${esc(x.party)}</span>`:''}${x.task?`<span class="lt">${esc(x.task)}</span>`:''}${x.memo?`<span class="lm">${esc(x.memo)}</span>`:''}</button></li>`).join('')}</ul>`:''}</div>`}).join('')
+ $('#lList').innerHTML=days.length?vis.map(dy=>{const o=isOpen(dy.d);return `<div class="lday"><h3><button type="button" class="lsum" data-lday="${esc(dy.d)}" aria-expanded="${o}">${dy.d.slice(5).replace('-','/')}（${WD[parse(dy.d).getDay()]}）<small>${fq(dy.items.reduce((a,x)=>a+num(x.qty),0))} 工 · ${dy.items.length} 筆</small>${o?'':`<span class="lbrief">${esc(brief(dy.items))}</span>`}</button><button type="button" class="ladd" data-ladd="${esc(dy.d)}" aria-label="${esc(dy.d)} 再加一筆">＋ 同日</button></h3>${o?`<ul>${dy.items.map(x=>`<li><button type="button" class="lrow" data-ed="labor" data-id="${esc(x.id)}"><b>${esc(x.trade||'點工')} ×${fq(x.qty)}</b>${num(x.ot)?`<span class="lot">加班 ${fq(x.ot)} 小時</span>`:''}${splitP(x.party).map(p=>`<span class="lp">${esc(p)}</span>`).join('')}${x.task?`<span class="lt">${esc(x.task)}</span>`:''}${x.memo?`<span class="lm">${esc(x.memo)}</span>`:''}</button></li>`).join('')}</ul>`:''}</div>`}).join('')
   +(days.length>LCAP+1?`<div class="morew"><button type="button" class="more" data-lall aria-expanded="${lall}">${lall?`收合，只顯示最近 ${LCAP} 天`:`顯示本月其他 ${days.length-LCAP} 天`}</button></div>`:'')
   +`<p class="lhint">新的日期在上面；點日期可展開或收起明細。</p>`
   :`<p class="empty">${y} 年 ${m} 月還沒有點工紀錄。按「＋ 新增點工」，一天有多種工種就分多筆記（例如 打石工 ×1、粗工 ×2）。</p>`;
- const group=key=>{const g=new Map();for(const x of rows){const k=key(x)||'（未填）';const v=g.get(k)||{q:0,o:0};v.q+=num(x.qty);v.o+=num(x.qty)*num(x.ot);g.set(k,v)}return [...g].sort((a,b)=>b[1].q-a[1].q)};
+ // a row with several 對象 is shared evenly among them, so the column still adds up to the month's total
+ const group=key=>{const g=new Map();for(const x of rows){const ks=key(x),n=ks.length||1;for(const k of ks.length?ks:['（未填）']){const v=g.get(k)||{q:0,o:0};v.q+=num(x.qty)/n;v.o+=num(x.qty)*num(x.ot)/n;g.set(k,v)}}return [...g].sort((a,b)=>b[1].q-a[1].q)};
  const tbl=(title,arr)=>`<table class="ltab"><caption>${title}</caption><thead><tr><th scope="col">${title.slice(1)}</th><th scope="col">工</th><th scope="col">加班工時</th></tr></thead><tbody>${arr.map(([k,v])=>`<tr><th scope="row">${esc(k)}</th><td>${fq(v.q)}</td><td>${v.o?fq(v.o):'—'}</td></tr>`).join('')}</tbody><tfoot><tr><th scope="row">合計</th><td>${fq(tot)}</td><td>${otH?fq(otH):'—'}</td></tr></tfoot></table>`;
- $('#lStat').innerHTML=rows.length?tbl('依工種',group(x=>x.trade))+tbl('依對象',group(x=>x.party)):'';
+ $('#lStat').innerHTML=rows.length?tbl('依工種',group(x=>x.trade?[x.trade]:[]))+tbl('依對象',group(x=>splitP(x.party)))+(rows.some(x=>splitP(x.party).length>1)?'<p class="lhint">一筆有多個對象時，工數平均分攤到各對象。</p>':''):'';
  $('#lCopy').disabled=!rows.length;
 }
 function laborText(){
@@ -1211,7 +1213,7 @@ function openDlg(kind,item){
   if(t==='textarea')return `<label>${l}<textarea class="f" id="f_${k}" maxlength="2000">${esc(val)}</textarea></label>`;
   if(t==='select'){const opts=kind==='notes'?[{id:'',name:'未分類'},...sortedNcats()]:sortedCats();return `<label>${l}<select class="f" id="f_${k}">${opts.map(c=>`<option value="${esc(c.id)}" ${c.id===(ncatById(val)||kind!=='notes'?val:'')?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label>`}
   if(t==='opts')return `<label>${l}<select class="f" id="f_${k}">${[...new Set([...OPTS[k],String(val||'')])].map(x=>`<option value="${esc(x)}" ${x===String(val||'')?'selected':''}>${esc(x||'（未設定）')}</option>`).join('')}</select></label>`;
-  if(t==='people'){const cur=splitP(val),ps=[...new Set([...allPeople(),...cur])];return `<fieldset class="pp"><legend>${l}（可複選）</legend>${ps.map(p=>`<label class="cb"><input type="checkbox" name="f_pp" value="${esc(p)}" ${cur.includes(p)?'checked':''}> ${esc(p)}</label>`).join('')}<input class="f" id="f_${k}" maxlength="200" placeholder="${ps.length?'其他人：':''}輸入姓名，多人用「、」分隔" autocomplete="off"></fieldset>`}
+  if(t==='people'){const cur=splitP(val),isP=k==='party',ps=[...new Set([...(isP?allParties():allPeople()),...cur])];return `<fieldset class="pp"><legend>${l}（可複選）</legend>${ps.map(p=>`<label class="cb"><input type="checkbox" name="f_pp" value="${esc(p)}" ${cur.includes(p)?'checked':''}> ${esc(p)}</label>`).join('')}<input class="f" id="f_${k}" maxlength="200" placeholder="${isP?'其他對象：輸入名稱，多個用「、」分隔':(ps.length?'其他人：':'')+'輸入姓名，多人用「、」分隔'}" autocomplete="off"></fieldset>`}
   if(t==='list'){const base=k==='trade'?DEF_TRADES:k==='type'?DEF_FTYPES:k==='proj'?[]:DEF_PARTIES,src=k==='type'?S.files:k==='proj'?S.tasks:S.labor;const seen=[...new Set([...base,...src.map(x=>x[k]).filter(Boolean)])];return `<label>${l}<input class="f" id="f_${k}" list="dl_${k}" ${req?'required':''} maxlength="100" value="${esc(val)}" autocomplete="off"><datalist id="dl_${k}">${seen.map(x=>`<option value="${esc(x)}">`).join('')}</datalist></label>`}
   if(t==='datetime')return `<label>${l}<input class="f" id="f_${k}" type="datetime-local" ${req?'required':''} value="${esc(dtIn(val))}"></label>`;
   return `<label>${l}<input class="f" id="f_${k}" type="${t==='number'?'number':t==='date'?'date':t==='time'?'time':t==='url'?'url':'text'}" ${t==='number'?'min="0" step="any" inputmode="decimal"':''} ${req?'required':''} maxlength="300" value="${esc(val)}" autocomplete="off"></label>`;
