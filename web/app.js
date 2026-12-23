@@ -7,18 +7,19 @@ const SYSTEMS=[
 ];
 const KINDS={
  stats:{t:'統計項目',f:[['name','項目名稱','text',1],['done','已完成','number'],['total','總數','number'],['unit','單位','text'],['memo','說明 / 資料來源','text']]},
- sched:{t:'排程事項',f:[['title','事項','text',1],['date','日期','date'],['time','時間（可空白）','time'],['who','負責 / 地點','text'],['memo','備註','textarea'],['done','已完成','check']]},
+ sched:{t:'記錄',f:[['title','事項','text',1],['date','日期','date'],['time','時間（可空白）','time'],['who','負責 / 地點','text'],['memo','備註','textarea'],['done','已完成','check']]},
  notes:{t:'備註',f:[['title','標題','text',1],['cat','分類','select'],['body','內容','textarea'],['url','參考連結（https://）','url'],['pin','置頂','check']]},
  ncats:{t:'備註分類',f:[['name','分類名稱','text',1],['order','排序（數字小的排前面）','number']]},
  links:{t:'入口連結',f:[['name','名稱','text',1],['url','網址（https://）','url',1],['desc','說明','text']]},
  pcats:{t:'照片分類',f:[['name','分類名稱','text',1],['order','排序（數字小的排前面）','number']]},
  photos:{t:'照片',f:[['taken','拍攝時間','datetime',1],['cat','分類','select'],['memo','說明','textarea']]},
  files:{t:'檔案位置',f:[['name','檔案名稱 / 用途','text',1],['type','類別','list'],['path','資料夾路徑（例：D:\\亞灣\\數量計算）','text',1],['fname','檔名（例：景觀數量計算.xlsx，可空白）','text'],['ver','版次 / 更新日期','text'],['url','雲端連結（https://，可空白）','url'],['memo','備註','textarea']]},
+ tasks:{t:'專案任務',f:[['title','任務名稱','text',1],['proj','所屬專案','list'],['start','預計執行日期（開始）','date'],['end','預計執行日期（結束，可空白）','date'],['due','截止（交件）日期','date'],['people','負責人','people'],['status','任務狀態','opts'],['prio','優先級','opts'],['memo','備註','textarea']]},
  labor:{t:'點工紀錄',f:[['date','日期','date',1],['trade','工種','list',1],['qty','人數（工，可填 0.5）','number',1],['ot','加班時數（每人）','number'],['task','工作內容 / 地點','textarea'],['party','需求 / 扣款對象','list'],['memo','備註','text']]}
 };
-const LIST=['stats','sched','notes','ncats','links','pcats','photos','labor','files'];
+const LIST=['stats','sched','notes','ncats','links','pcats','photos','labor','files','tasks'];
 // Sheet layout: one tab per kind, header row = Chinese labels, one item per row.
-const TAB={stats:'現況統計',sched:'事項排程',notes:'參考備註',ncats:'備註分類',links:'入口連結',pcats:'照片分類',photos:'現場照片',labor:'點工紀錄',files:'檔案位置',cfg:'設定',sync:'同步'};
+const TAB={stats:'現況統計',sched:'事項排程',notes:'參考備註',ncats:'備註分類',links:'入口連結',pcats:'照片分類',photos:'現場照片',labor:'點工紀錄',files:'檔案位置',tasks:'專案任務',cfg:'設定',sync:'同步'};
 const COLS={
  stats:[['id','ID'],['name','項目名稱'],['done','已完成'],['total','總數'],['unit','單位'],['memo','說明'],['created','建立時間'],['updated','更新時間']],
  sched:[['id','ID'],['title','事項'],['date','日期'],['who','負責/地點'],['memo','備註'],['done','已完成'],['created','建立時間'],['updated','更新時間'],['time','時間']],
@@ -28,12 +29,16 @@ const COLS={
  pcats:[['id','ID'],['name','分類名稱'],['order','排序'],['folder','資料夾ID'],['created','建立時間'],['updated','更新時間']],
  photos:[['id','ID'],['catName','分類'],['taken','拍攝時間'],['memo','說明'],['name','檔名'],['cat','分類ID'],['file','檔案ID'],['thumb','縮圖ID'],['size','大小(bytes)'],['arch','封存位置'],['archAt','封存時間'],['dl','下載備份時間'],['created','建立時間'],['updated','更新時間']],
  files:[['id','ID'],['type','類別'],['name','檔案名稱/用途'],['path','資料夾路徑'],['fname','檔名'],['ver','版次/日期'],['url','雲端連結'],['memo','備註'],['created','建立時間'],['updated','更新時間']],
+ tasks:[['id','ID'],['proj','所屬專案'],['title','任務名稱'],['start','預計開始'],['end','預計結束'],['due','截止日期'],['prio','優先級'],['people','負責人'],['status','任務狀態'],['memo','備註'],['created','建立時間'],['updated','更新時間']],
  labor:[['id','ID'],['date','日期'],['trade','工種'],['qty','人數(工)'],['ot','加班時數(每人)'],['task','工作內容/地點'],['party','需求/扣款對象'],['memo','備註'],['created','建立時間'],['updated','更新時間']]
 };
 const BOOL={sched:['done'],notes:['pin']},NUM={stats:['done','total'],ncats:['order'],pcats:['order'],photos:['size','archAt','dl'],labor:['qty','ot']};
 const DEF_TRADES=['點工','粗工','打石工','泥作','洗孔'],DEF_PARTIES=['永青','扣景觀','扣泥作','扣石材','扣水電'];
 const DEF_FTYPES=['數量計算表','估驗請款','圖說','規範 / 型錄','會議紀錄'];
 const DEF_NCATS=['水電工程','請款備註'];
+const TSTAT=['待處理','進行中','完成待審','延遲','已完成'],OPTS={status:TSTAT,prio:['','高','中','低']};
+const DATEF={sched:['date'],labor:['date'],tasks:['start','end','due']};
+const splitP=v=>[...new Set(String(v||'').split(/[、,，;；/\n]+/).map(s=>s.trim()).filter(Boolean))];
 const DEF_CATS=['景觀北側','景觀東側','景觀西側','景觀外廊','景觀中庭','5G桌交缺失'];
 const SCOPE='https://www.googleapis.com/auth/drive.file';
 const SHEETS='https://sheets.googleapis.com/v4/spreadsheets/';
@@ -69,7 +74,7 @@ function normTaken(v){
 // ---------- state ----------
 const defCats=()=>DEF_CATS.map((name,i)=>({id:'pc'+(i+1),name,order:i+1,folder:'',created:i+1,updated:i+1}));
 const defNcats=()=>DEF_NCATS.map((name,i)=>({id:'nc'+(i+1),name,order:i+1,created:i+1,updated:i+1}));
-let S={stats:[],sched:[],notes:[],ncats:defNcats(),links:[],pcats:defCats(),photos:[],labor:[],files:[],cfg:{title:'亞灣工作站'}};
+let S={stats:[],sched:[],notes:[],ncats:defNcats(),links:[],pcats:defCats(),photos:[],labor:[],files:[],tasks:[],cfg:{title:'亞灣工作站'}};
 let view='open',editing=null,lastDel=null,nfilter='all';
 let token=null,tokenExp=0,tokenClient=null,sid=null,online=false;
 const dirty=new Set();
@@ -125,9 +130,13 @@ function fromRows(kind,rows){
   for(const k of BOOL[kind]||[])o[k]=truthy(o[k]);
   for(const k of NUM[kind]||[])o[k]=num(o[k]);
   for(const k of ['created','updated'])o[k]=Number(o[k])||0;
-  if((kind==='sched'||kind==='labor')&&typeof o.date==='number'){const d=serial(o.date);o.date=d.getUTCFullYear()+'-'+pad(d.getUTCMonth()+1)+'-'+pad(d.getUTCDate())}
-  if((kind==='sched'||kind==='labor')&&o.date&&!isDate(o.date))o.date=String(o.date).replace(/\//g,'-').replace(/-(\d)(?=-|$)/g,'-0$1');
-  if((kind==='sched'||kind==='labor')&&!isDate(o.date))o.date='';
+  for(const f of DATEF[kind]||[]){
+   let v=o[f];
+   if(typeof v==='number'){const d=serial(v);v=d.getUTCFullYear()+'-'+pad(d.getUTCMonth()+1)+'-'+pad(d.getUTCDate())}
+   else if(v&&!isDate(v))v=String(v).trim().replace(/[年月/.]/g,'-').replace(/日$/,'').replace(/-(\d)(?=-|$)/g,'-0$1');
+   o[f]=isDate(v)?v:'';
+  }
+  if(kind==='tasks'){o.people=splitP(o.people).join('、');o.status=/^(complete|done|完成)$/i.test(String(o.status||'').trim())?'已完成':TSTAT.includes(o.status)?o.status:o.status?String(o.status):'待處理'}
   if(kind==='sched')o.time=normTime(o.time);
   if(kind==='photos')o.taken=normTaken(o.taken);
   for(const k of Object.keys(o))if(typeof o[k]==='number'&&!keepNum.includes(k))o[k]=String(o[k]);
@@ -198,8 +207,9 @@ function merge(k,rows){
  }
 }
 let raced=0; // rewrites in a row after another device wrote over a save
-const syncRow=k=>KEYS.indexOf(k)+2;
-const syncRange=`'${TAB.sync}'!A1:B${KEYS.length+1}`;
+const SYNC_KEYS=['stats','sched','notes','ncats','links','pcats','photos','labor','files','cfg','tasks']; // fixed rows in 同步, so adding a tab never moves another tab's row
+const syncRow=k=>SYNC_KEYS.indexOf(k)+2;
+const syncRange=`'${TAB.sync}'!A1:B${SYNC_KEYS.length+1}`;
 // One write per save: each tab is overwritten in place and its leftover rows blanked in the same
 // request (no separate clear that could leave a tab empty), with a fresh revision per tab in 同步.
 // Reading the revision back tells whether another device wrote over this save; if so it is merged again.
@@ -328,7 +338,7 @@ function render(){
    <button class="ck" data-ck="${esc(x.id)}" type="button" aria-label="${x.done?'標為未完成':'標為完成'}：${esc(x.title)}"></button>
    <button class="tt" data-ed="sched" data-id="${esc(x.id)}" type="button">${esc(x.title)}</button>
    ${(di||x.time||x.who||x.memo)?`<div class="mt">${di?`<span class="due ${di.c}">${esc(di.s)}${x.time?' '+esc(x.time):''}</span>`:x.time?`<span class="due">${esc(x.time)}</span>`:''}${x.who?`<span>${esc(x.who)}</span>`:''}${x.memo?`<span>${esc(x.memo)}</span>`:''}</div>`:''}
-  </li>`}).join('')+moreBtn('sched',shown.length,'li'):`<li class="empty">${S.sched.length?(view==='today'?'今天沒有排程事項':'這個範圍沒有事項'):'尚無排程。新增第一件事項，日期到了會標示今天或逾期。'}</li>`;
+  </li>`}).join('')+moreBtn('sched',shown.length,'li'):`<li class="empty">${S.sched.length?(view==='today'?'今天沒有待辦的記錄':'這個範圍沒有記錄'):'尚無記錄。隨手記下當下要追的事，日期到了會標示今天或逾期。'}</li>`;
  const open=all.filter(x=>!x.done),late=open.filter(x=>x.date&&x.date<td).length,dueT=open.filter(x=>x.date===td).length;
  $('#scSum').textContent=S.sched.length?`未完成 ${open.length}${dueT?` · 今天 ${dueT}`:''}${late?` · 逾期 ${late}`:''}`:'';
  for(const b of $('#views').children)if(b.dataset.v==='today')b.textContent=dueT+late?`今天 ${dueT+late}`:'今天';
@@ -349,17 +359,99 @@ function render(){
 
  const lowest=st.filter(x=>num(x.total)&&num(x.done)<num(x.total)).sort((a,b)=>num(a.done)/num(a.total)-num(b.done)/num(b.total))[0];
  const parts=[];
- if(late)parts.push(`<strong>${late} 件排程已逾期</strong>`);
+ if(late)parts.push(`<strong>${late} 件記錄已逾期</strong>`);
  if(dueT)parts.push(`今天有 ${dueT} 件事項`);
- if(!late&&!dueT&&open.length)parts.push(`未完成排程 ${open.length} 件，今天無到期`);
+ if(!late&&!dueT&&open.length)parts.push(`未完成記錄 ${open.length} 件，今天無到期`);
+ const tLate=S.tasks.filter(x=>x.status!=='已完成'&&x.due&&x.due<td).length;if(tLate)parts.push(`<strong>專案任務逾期 ${tLate} 件</strong>`);
  if(lowest)parts.push(`進度最落後：${esc(lowest.name)}（${num(lowest.done)} / ${num(lowest.total)}）`);
- $('#lead').innerHTML=parts.length?parts.join('；')+'。':'從上方入口進入各系統，或在下方記錄現況、排程與備註。';
+ $('#lead').innerHTML=parts.length?parts.join('；')+'。':'從上方入口進入各系統，或在下方記錄現況、當下記錄與備註。';
 
+ renderTasks();
  renderLabor();
  renderFiles();
  renderPhotos();
  renderRemind();
 }
+
+// ---------- 專案任務 ----------
+// One row per task: project, task, planned dates, due date, priority, people (several, 、-separated),
+// status. Grouped by person (a task with two people shows under both), by project or by status;
+// completed tasks hidden by default. A strip on top lists tasks due within 3 days or overdue.
+let tby=lsGet(LS+'.tby')||'people',tq=lsGet(LS+'.tq')||'',thide=lsGet(LS+'.thide')!=='0',tpreset={};
+const topen=new Map(),tmore=new Set(),TCAP=8;
+const tDone=x=>x.status==='已完成';
+const allPeople=()=>[...new Set(S.tasks.flatMap(x=>splitP(x.people)))].sort((a,b)=>a.localeCompare(b,'zh-Hant'));
+const NOP='無負責人',NOPJ='未指定專案';
+const tKeys=x=>tby==='people'?(splitP(x.people).length?splitP(x.people):[NOP]):tby==='proj'?[x.proj||NOPJ]:[x.status||'待處理'];
+const chipC=s=>'c'+(parseInt(hashStr(String(s)).slice(0,5),36)%6);
+const dShort=d=>{if(!isDate(d))return '';const[y,m,dd]=d.split('-');return (y===today().slice(0,4)?'':y+'/')+(+m)+'/'+(+dd)};
+const dueCls=x=>{if(!x.due||tDone(x))return '';const n=diff(x.due,today());return n<0?'late':n===0?'today':n<=3?'soon':''};
+const stIdx=s=>{const i=TSTAT.indexOf(s);return i<0?0:i};
+function sortTask(a,b){
+ if(tDone(a)!==tDone(b))return tDone(a)?1:-1;
+ const x=a.due||'9999',y=b.due||'9999';if(x!==y)return x<y?-1:1;
+ const p=a.start||'9999',q=b.start||'9999';if(p!==q)return p<q?-1:1;
+ return (a.created||0)-(b.created||0);
+}
+function renderTasks(){
+ const td=today(),all=S.tasks.slice().sort(sortTask);
+ for(const b of $('#tBy').children)b.setAttribute('aria-pressed',b.dataset.tby===tby);
+ $('#tHide').checked=thide;
+ if($('#tQ')!==document.activeElement)$('#tQ').value=tq;
+ const open=all.filter(x=>!tDone(x)),late=open.filter(x=>x.due&&x.due<td).length,dueT=open.filter(x=>x.due===td).length;
+ $('#tSum').textContent=all.length?`未完成 ${open.length}${dueT?` · 今天截止 ${dueT}`:''}${late?` · 逾期 ${late}`:''}`:'';
+ $('#nTk').textContent=late+dueT?String(late+dueT):'';
+ // due strip
+ const soon=open.filter(x=>x.due&&diff(x.due,td)<=3);
+ $('#tDue').hidden=!soon.length;
+ $('#tDue').innerHTML=soon.length?`<b>到期提醒</b><ul>${soon.slice(0,6).map(x=>{const n=diff(x.due,td),c=dueCls(x);return `<li><button type="button" data-ed="tasks" data-id="${esc(x.id)}"><span class="due ${c}">${dShort(x.due)}（${WD[parse(x.due).getDay()]}）${n<0?` 逾期 ${-n} 天`:n===0?' 今天':n===1?' 明天':` ${n} 天後`}</span> <span class="tdn">${esc(x.title)}</span>${x.proj?` <small>${esc(x.proj)}</small>`:''}${x.people?` <small>· ${esc(x.people)}</small>`:''}</button></li>`}).join('')}</ul>${soon.length>6?`<small>另有 ${soon.length-6} 項</small>`:''}`:'';
+ // groups
+ const q=tq.trim().toLowerCase();
+ const match=x=>!q||[x.title,x.proj,x.people,x.status,x.memo].some(v=>String(v||'').toLowerCase().includes(q));
+ const groups=new Map();
+ for(const x of all)for(const k of tKeys(x)){if(!groups.has(k))groups.set(k,[]);groups.get(k).push(x)}
+ let keys=[...groups.keys()];
+ if(tby==='status')keys.sort((a,b)=>stIdx(a)-stIdx(b));
+ else{const none=tby==='people'?NOP:NOPJ;keys.sort((a,b)=>(a===none)-(b===none)||a.localeCompare(b,'zh-Hant'))}
+ const vis=keys.map(k=>({k,items:groups.get(k),shown:groups.get(k).filter(x=>match(x)&&(!thide||!tDone(x)))})).filter(g=>g.shown.length); // a group whose tasks are all hidden (done, or not matching the search) is left out
+ const hot=g=>g.shown.some(x=>dueCls(x)==='late'||dueCls(x)==='today');
+ const anyHot=vis.some(hot);
+ const isOpen=(g,i)=>topen.has(g.k)?topen.get(g.k):q?true:anyHot?hot(g):i===0;
+ if(!all.length){$('#tList').innerHTML='<p class="empty">尚無專案任務。按「＋ 新增任務」，填所屬專案、任務名稱、截止日期與負責人；可依負責人、專案或狀態分組查看。</p>';return}
+ if(!vis.length){$('#tList').innerHTML=`<p class="empty">${q?'找不到符合的任務。':'沒有未完成的任務。'}</p>`;return}
+ const head=`<div class="tr th" aria-hidden="true"><span>所屬專案</span><span>任務名稱</span><span>預計執行日期</span><span>截止（交件）日期</span><span>優先級</span><span>負責人</span><span>任務狀態</span></div>`;
+ $('#tList').innerHTML=vis.map((g,i)=>{
+  const o=isOpen(g,i),done=g.items.filter(tDone).length,pct=Math.round(done/g.items.length*100);
+  const gl=g.shown.filter(x=>dueCls(x)==='late').length;
+  const label=tby==='status'?`<span class="tst s${stIdx(g.k)}">${esc(g.k)}</span>`:(g.k===NOP||g.k===NOPJ)?`<span>${esc(g.k)}</span>`:`<span class="chip ${tby==='people'?chipC(g.k):'cp'}">${esc(g.k)}</span>`;
+  const rows=tmore.has(g.k)||g.shown.length<=TCAP+2?g.shown:g.shown.slice(0,TCAP);
+  return `<div class="tg"><div class="tgh"><button type="button" class="lsum" data-tg="${esc(g.k)}" aria-expanded="${o}">${label}<small>${tby==='status'?'':pct+'% · '}${g.shown.length} 項${gl?` · <b class="tl">逾期 ${gl}</b>`:''}</small></button><button type="button" class="ladd" data-tadd="${esc(g.k)}" aria-label="在 ${esc(g.k)} 新增任務">＋ 新增</button></div>${o?(head+rows.map(x=>{const c=dueCls(x);return `<div class="tr${tDone(x)?' tdone':''}">
+   <span class="tp">${esc(x.proj||'')}</span>
+   <button type="button" class="tt" data-ed="tasks" data-id="${esc(x.id)}">${esc(x.title)}</button>
+   <span class="td1" data-l="預計">${x.start?esc(dShort(x.start)+(x.end&&x.end!==x.start?' → '+dShort(x.end):'')):''}</span>
+   <span class="td2 due ${c}" data-l="截止">${x.due?esc(dShort(x.due))+(c==='late'?` 逾期 ${-diff(x.due,td)} 天`:c==='today'?' 今天':''):''}</span>
+   <span class="tpr p${x.prio==='高'?'h':x.prio==='低'?'l':'m'}">${esc(x.prio||'')}</span>
+   <span class="tpe">${splitP(x.people).map(p=>`<span class="chip ${chipC(p)}">${esc(p)}</span>`).join('')}</span>
+   <select class="tst s${stIdx(x.status)}" data-tst="${esc(x.id)}" aria-label="任務狀態：${esc(x.title)}">${[...new Set([...TSTAT,x.status||'待處理'])].map(s=>`<option ${s===(x.status||'待處理')?'selected':''}>${esc(s)}</option>`).join('')}</select>
+  </div>`}).join('')+(g.shown.length>TCAP+2?`<div class="morew"><button type="button" class="more" data-tmore="${esc(g.k)}" aria-expanded="${tmore.has(g.k)}">${tmore.has(g.k)?`收合，只顯示前 ${TCAP} 項`:`顯示全部 ${g.shown.length} 項（還有 ${g.shown.length-TCAP} 項）`}</button></div>`:'')):''}</div>`;
+ }).join('')+'<p class="lhint">點組名可展開或收起；狀態可直接在右側切換，點任務名稱可編輯。</p>';
+}
+$('#tQ').addEventListener('input',e=>{tq=e.target.value;tmore.clear();lsSet(LS+'.tq',tq);renderTasks()});
+$('#tHide').addEventListener('change',e=>{thide=e.target.checked;lsSet(LS+'.thide',thide?'1':'0');renderTasks()});
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-tby]');if(b){tby=b.dataset.tby;lsSet(LS+'.tby',tby);topen.clear();tmore.clear();renderTasks();return}
+ const g=e.target.closest('[data-tg]');if(g){const k=g.dataset.tg;topen.set(k,g.getAttribute('aria-expanded')!=='true');renderTasks();[...document.querySelectorAll('[data-tg]')].find(x=>x.dataset.tg===k)?.focus();return}
+ const m=e.target.closest('[data-tmore]');if(m){const k=m.dataset.tmore;if(tmore.has(k))tmore.delete(k);else tmore.add(k);renderTasks();return}
+ const a=e.target.closest('[data-tadd]');if(a){const k=a.dataset.tadd;tpreset=tby==='people'?(k===NOP?{}:{people:k}):tby==='proj'?(k===NOPJ?{}:{proj:k}):{status:k};openDlg('tasks');return}
+});
+document.addEventListener('change',e=>{
+ const s=e.target.closest('[data-tst]');if(!s)return;
+ const it=S.tasks.find(x=>x.id===s.dataset.tst);if(!it||it.status===s.value)return;
+ const prev=it.status;S.tasks=S.tasks.map(x=>x.id===it.id?{...x,status:s.value,updated:Date.now()}:x);mark('tasks');render();
+ if(s.value==='已完成'){lastDel={tst:it.id,prev};toast('已完成「'+it.title+'」'+(thide?'，已從清單隱藏':''),true)}
+});
+// after saving, open the groups the task belongs to
+const showTask=x=>{for(const k of tKeys(x))topen.set(k,true)};
 
 // ---------- 點工紀錄 ----------
 // One row per trade per day (e.g. 粗工 ×2 扣景觀). The month view groups rows by day and totals
@@ -835,12 +927,15 @@ function openDlg(kind,item){
  const K={t:kind==='cfg'?'工作站名稱':kind==='rem'?'下載提醒':KINDS[kind].t,f:fieldsOf(kind,item)};
  $('#dlgT').textContent=kind==='cfg'?'修改工作站名稱':kind==='rem'?'每月照片下載提醒':(item?'編輯':'新增')+K.t;
  const v=kind==='rem'?{remindDay:remDay(),remindOn:S.cfg.remindOff!=='1'}:item||(kind==='cfg'?S.cfg:{});
+ const pre=kind==='tasks'&&!item?{status:'待處理',...tpreset}:{};tpreset={};
  $('#fields').innerHTML=K.f.map(([k,l,t,req])=>{
-  const val=v[k]??(kind==='sched'&&k==='date'&&!item?today():kind==='labor'&&k==='date'&&!item?(lastLaborDate||(today().slice(0,7)===lmonth?today():lmonth+'-01')):kind==='labor'&&k==='qty'&&!item?1:kind==='files'&&k==='type'&&!item?(ftype!=='all'&&ftype!=='未分類'?ftype:'數量計算表'):kind==='notes'&&k==='cat'&&!item&&ncatById(nfilter)?nfilter:'');
+  const val=v[k]??pre[k]??(kind==='sched'&&k==='date'&&!item?today():kind==='labor'&&k==='date'&&!item?(lastLaborDate||(today().slice(0,7)===lmonth?today():lmonth+'-01')):kind==='labor'&&k==='qty'&&!item?1:kind==='files'&&k==='type'&&!item?(ftype!=='all'&&ftype!=='未分類'?ftype:'數量計算表'):kind==='notes'&&k==='cat'&&!item&&ncatById(nfilter)?nfilter:'');
   if(t==='check')return `<label class="cb"><input type="checkbox" id="f_${k}" ${val?'checked':''}> ${l}</label>`;
   if(t==='textarea')return `<label>${l}<textarea class="f" id="f_${k}" maxlength="2000">${esc(val)}</textarea></label>`;
   if(t==='select'){const opts=kind==='notes'?[{id:'',name:'未分類'},...sortedNcats()]:sortedCats();return `<label>${l}<select class="f" id="f_${k}">${opts.map(c=>`<option value="${esc(c.id)}" ${c.id===(ncatById(val)||kind!=='notes'?val:'')?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label>`}
-  if(t==='list'){const base=k==='trade'?DEF_TRADES:k==='type'?DEF_FTYPES:DEF_PARTIES,src=k==='type'?S.files:S.labor;const seen=[...new Set([...base,...src.map(x=>x[k]).filter(Boolean)])];return `<label>${l}<input class="f" id="f_${k}" list="dl_${k}" ${req?'required':''} maxlength="100" value="${esc(val)}" autocomplete="off"><datalist id="dl_${k}">${seen.map(x=>`<option value="${esc(x)}">`).join('')}</datalist></label>`}
+  if(t==='opts')return `<label>${l}<select class="f" id="f_${k}">${[...new Set([...OPTS[k],String(val||'')])].map(x=>`<option value="${esc(x)}" ${x===String(val||'')?'selected':''}>${esc(x||'（未設定）')}</option>`).join('')}</select></label>`;
+  if(t==='people'){const cur=splitP(val),ps=[...new Set([...allPeople(),...cur])];return `<fieldset class="pp"><legend>${l}（可複選）</legend>${ps.map(p=>`<label class="cb"><input type="checkbox" name="f_pp" value="${esc(p)}" ${cur.includes(p)?'checked':''}> ${esc(p)}</label>`).join('')}<input class="f" id="f_${k}" maxlength="200" placeholder="${ps.length?'其他人：':''}輸入姓名，多人用「、」分隔" autocomplete="off"></fieldset>`}
+  if(t==='list'){const base=k==='trade'?DEF_TRADES:k==='type'?DEF_FTYPES:k==='proj'?[]:DEF_PARTIES,src=k==='type'?S.files:k==='proj'?S.tasks:S.labor;const seen=[...new Set([...base,...src.map(x=>x[k]).filter(Boolean)])];return `<label>${l}<input class="f" id="f_${k}" list="dl_${k}" ${req?'required':''} maxlength="100" value="${esc(val)}" autocomplete="off"><datalist id="dl_${k}">${seen.map(x=>`<option value="${esc(x)}">`).join('')}</datalist></label>`}
   if(t==='datetime')return `<label>${l}<input class="f" id="f_${k}" type="datetime-local" ${req?'required':''} value="${esc(dtIn(val))}"></label>`;
   return `<label>${l}<input class="f" id="f_${k}" type="${t==='number'?'number':t==='date'?'date':t==='time'?'time':t==='url'?'url':'text'}" ${t==='number'?'min="0" step="any" inputmode="decimal"':''} ${req?'required':''} maxlength="300" value="${esc(val)}" autocomplete="off"></label>`;
  }).join('')+(kind==='photos'&&item&&!item.arch?`<a href="https://drive.google.com/file/d/${encodeURIComponent(item.file)}/view" target="_blank" rel="noopener" style="color:var(--brick);font-weight:600">在雲端硬碟開啟原圖 →</a>`:'');
@@ -853,8 +948,9 @@ $('#frm').addEventListener('submit',e=>{
  const {kind,item}=editing;
  const F=fieldsOf(kind,item);
  const o={};
- for(const[k,,t]of F){const el=$('#f_'+k);o[k]=t==='check'?el.checked:t==='number'?num(el.value):t==='datetime'?normTaken(el.value.replace('T',' ')):el.value.trim()}
+ for(const[k,,t]of F){const el=$('#f_'+k);o[k]=t==='people'?splitP([...document.querySelectorAll('#fields input[name="f_pp"]:checked')].map(x=>x.value).concat(el.value).join('、')).join('、'):t==='check'?el.checked:t==='number'?num(el.value):t==='datetime'?normTaken(el.value.replace('T',' ')):el.value.trim()}
  for(const[k,,t]of F)if(t==='url'&&o[k]&&!okUrl(o[k]))return showErr('網址需以 https:// 開頭');
+ if(kind==='tasks'&&o.start&&o.end&&o.end<o.start)return showErr('預計結束日期不能早於開始日期');
  if((kind==='pcats'||kind==='ncats')&&S[kind].some(c=>c.name===o.name&&(!item||c.id!==item.id)))return showErr('已有同名分類');
  dlg.close();
  if(kind==='cfg'){S.cfg={...S.cfg,title:o.title||'亞灣工作站'};mark('cfg');render();return}
@@ -866,6 +962,7 @@ $('#frm').addEventListener('submit',e=>{
  if(i<0)S[kind].push(n);else S[kind][i]=n;
  mark(kind);
  if(kind==='pcats'){if(!item)pcat=n.id,lsSet(LS+'.pcat',pcat);else if(item.name!==n.name){mark('photos');renameFolder(n)}}
+ if(kind==='tasks')showTask(n);
  if(kind==='labor'){lastLaborDate=n.date;if(n.date&&n.date.slice(0,7)!==lmonth){lmonth=n.date.slice(0,7);lsSet(LS+'.lm',lmonth);lopen.clear();lall=false}if(n.date)showLaborDay(n.date)}
  if(kind==='ncats'){if(!item){nfilter=n.id;lsSet(LS+'.nf',nfilter)}else if(item.name!==n.name)mark('notes')}
  if(kind==='photos'&&item&&item.cat!==n.cat&&!n.arch){const to=catById(n.cat);if(to)movePhoto(n,catById(item.cat),to)}
@@ -912,6 +1009,7 @@ $('#impFrm').addEventListener('submit',e=>{
 let tt;
 function toast(s,undo){$('#toastT').textContent=s;$('#toastU').hidden=!undo;const el=$('#toast');el.style.display='flex';clearTimeout(tt);tt=setTimeout(()=>el.style.display='none',6000)}
 $('#toastU').addEventListener('click',()=>{$('#toast').style.display='none';if(!lastDel)return;
+ if(lastDel.tst){const{tst,prev}=lastDel;lastDel=null;S.tasks=S.tasks.map(x=>x.id===tst?{...x,status:prev,updated:Date.now()}:x);mark('tasks');render();return}
  if(lastDel.ck){const id=lastDel.ck;lastDel=null;S.sched=S.sched.map(x=>x.id===id?{...x,done:false,updated:Date.now()}:x);mark('sched');render();return}
  const{kind,item,moved}=lastDel;lastDel=null;S[kind].push(item);unGone(kind,item.id);mark(kind);if(moved&&moved.length){const now=Date.now();S.notes=S.notes.map(x=>moved.includes(x.id)?{...x,cat:item.id,updated:now}:x);mark('notes')}if(kind==='photos')trashFiles(item,false);render()});
 
@@ -936,7 +1034,7 @@ document.addEventListener('click',e=>{
 });
 $('#views').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;view=b.dataset.v;more.sched=false;lsSet(LS+'.view',view);render()});
 $('#renameBtn').addEventListener('click',()=>openDlg('cfg',S.cfg));
-$('#copyBtn').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(JSON.stringify({stats:S.stats,sched:S.sched,notes:S.notes,ncats:S.ncats,links:S.links,pcats:S.pcats,photos:S.photos,labor:S.labor,files:S.files,cfg:{title:S.cfg.title}},null,1));toast('已複製 JSON 備份',false)}catch(_){toast('無法存取剪貼簿',false)}});
+$('#copyBtn').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(JSON.stringify({stats:S.stats,sched:S.sched,notes:S.notes,ncats:S.ncats,links:S.links,pcats:S.pcats,photos:S.photos,labor:S.labor,files:S.files,tasks:S.tasks,cfg:{title:S.cfg.title}},null,1));toast('已複製 JSON 備份',false)}catch(_){toast('無法存取剪貼簿',false)}});
 
 // pick up edits made directly in the spreadsheet or on another device
 setInterval(()=>{if(document.visibilityState==='visible'&&authed()&&!dlg.open&&!imp.open&&!dirty.size&&!uploading)load();else if(!dlg.open)render()},60000);

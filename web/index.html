@@ -153,6 +153,44 @@ textarea.f{min-height:84px;resize:vertical}
 .ltab thead th{font-size:12.5px;color:var(--mute);font-weight:500}
 .ltab tfoot th,.ltab tfoot td{font-weight:700;border-bottom:0;border-top:2px solid var(--rule)}
 @media(max-width:760px){.lwrap{grid-template-columns:minmax(0,1fr)}}
+/* project tasks */
+.tasks{padding:0 18px 22px}
+.tasks .pact{flex:1 1 460px;justify-content:flex-end}
+.tby{max-width:420px;margin:4px 0 8px}
+.tdue{border:1px solid var(--line);border-left:5px solid var(--brick);background:var(--soft);padding:8px 12px;margin:0 0 12px;font-size:14px}
+.tdue ul{list-style:none;margin:4px 0 0;padding:0}
+.tdue li button{border:0;background:none;padding:4px 0;text-align:start;width:100%;min-height:36px;font-size:14px;overflow-wrap:anywhere}
+.tdue small{color:var(--mute)}
+.tdn{font-weight:700}
+.due.soon{color:var(--brick)}
+.tg{border-bottom:1px solid var(--line)}
+.tgh{display:flex;align-items:center;gap:8px}
+.tgh .lsum{padding:6px 0}
+.tl{color:var(--brick)}
+.tr{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1.6fr) minmax(0,1.3fr) minmax(0,1fr) 3.4em minmax(0,1.2fr) 7.8em;gap:4px 10px;align-items:center;padding:7px 0;border-top:1px solid var(--line);font-size:14px}
+.tr.th{font-size:12.5px;color:var(--mute);padding:4px 0}
+.tr .tt{border:0;background:none;padding:0;text-align:start;font-weight:700;font-size:14.5px;overflow-wrap:anywhere}
+.tr .tp{overflow-wrap:anywhere;color:var(--mute)}
+.tr.tdone .tt{text-decoration:line-through;color:var(--mute)}
+.tpr.ph{color:var(--brick);font-weight:700}.tpr.pl{color:var(--mute)}
+.chip{display:inline-block;font-size:12.5px;line-height:1.6;padding:0 7px;border-radius:3px;margin:1px 4px 1px 0;white-space:nowrap;color:var(--ink)}
+.c0{background:light-dark(#dcefdc,#23402a)}.c1{background:light-dark(#f8dfcf,#4a2f20)}.c2{background:light-dark(#dbe6f7,#22324d)}.c3{background:light-dark(#f6dbe7,#4a2335)}.c4{background:light-dark(#efe7cf,#3f3820)}.c5{background:light-dark(#e6dff5,#33284a)}.cp{background:var(--soft);border:1px solid var(--line)}
+.tst{border:0;border-radius:12px;padding:3px 8px;font-size:13px;min-height:32px;max-width:100%;font-weight:600}
+span.tst{display:inline-block}
+.s0{background:light-dark(#e6e3df,#34302c)}.s1{background:light-dark(#d6e4f7,#203552)}.s2{background:light-dark(#f7d9e6,#4d2236)}.s3{background:light-dark(#f9dcc9,#55301b)}.s4{background:light-dark(#d5ecd8,#21432a)}
+.pp{border:0;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:2px 14px;font-size:14px}
+.pp legend{font-weight:600;padding:0;margin-bottom:4px}
+.pp .f{flex-basis:100%;margin-top:4px}
+@media(max-width:760px){
+ .tr{display:flex;flex-wrap:wrap;gap:2px 10px}
+ .tr.th{display:none}
+ .tr .tt{flex-basis:100%;order:-1}
+ .tr .tp{flex-basis:100%;order:-2;font-size:12.5px}
+ .tr>span:empty{display:none}
+ .td1::before,.td2::before{content:attr(data-l) " ";color:var(--mute);font-weight:400}
+ .tr .tst{margin-left:auto}
+}
+
 /* file locations */
 .files{padding:0 18px 22px}
 .files .pact{flex:1 1 420px;justify-content:flex-end}
@@ -269,7 +307,7 @@ button.pim{border:0;padding:0;width:100%;position:relative;cursor:pointer}
 <div class="wrap"><div class="gbar" id="gbar"><span id="gmsg">尚未連線 Google 雲端硬碟，資料暫存在此瀏覽器。</span><span><a id="sheetLink" href="#" target="_blank" rel="noopener" hidden>開啟資料試算表 →</a> <button class="gbtn" id="loginBtn" type="button">用 Google 登入</button></span></div></div>
 <div class="wrap"><div class="rbar" id="rbar" role="status" hidden><span id="rmsg"></span><span class="racts"><button class="gbtn" type="button" data-rem="go">現在下載</button><button class="lk" type="button" data-rem="later">明天再提醒</button><button class="lk" type="button" data-rem="skip">這個月先不用</button><button class="lk" type="button" data-rem="set">提醒設定</button></span></div></div>
 <nav class="wrap launch" id="launch" aria-label="系統入口"></nav>
-<nav class="secnav" id="secnav" aria-label="快速跳到區塊"><div class="wrap snin"><a href="#sec-sc">排程<small id="nSc"></small></a><a href="#sec-st">統計</a><a href="#sec-nt">備註</a><a href="#labor">點工</a><a href="#files">檔案</a><a href="#photos">照片</a><button type="button" id="toTop">↑ 頂端</button></div></nav>
+<nav class="secnav" id="secnav" aria-label="快速跳到區塊"><div class="wrap snin"><a href="#sec-sc">記錄<small id="nSc"></small></a><a href="#tasks">任務<small id="nTk"></small></a><a href="#sec-st">統計</a><a href="#sec-nt">備註</a><a href="#labor">點工</a><a href="#files">檔案</a><a href="#photos">照片</a><button type="button" id="toTop">↑ 頂端</button></div></nav>
 
 <main class="wrap">
  <div class="board">
@@ -281,15 +319,15 @@ button.pim{border:0;padding:0;width:100%;position:relative;cursor:pointer}
     <p class="snap">點項目名稱可編輯；用 − ＋ 直接更新完成量。</p>
    </section>
    <section class="col" id="sec-sc" aria-labelledby="h-sc">
-    <h2><span id="h-sc">事項排程</span> <small id="scSum"></small><button class="fold" type="button" data-fold="sec-sc" aria-controls="sec-sc" aria-expanded="true">收合</button></h2>
-    <div class="views" id="views" role="group" aria-label="排程範圍">
+    <h2><span id="h-sc">當下記錄</span> <small id="scSum"></small><button class="fold" type="button" data-fold="sec-sc" aria-controls="sec-sc" aria-expanded="true">收合</button></h2>
+    <div class="views" id="views" role="group" aria-label="記錄範圍">
      <button data-v="today" type="button">今天</button>
      <button data-v="open" aria-pressed="true" type="button">未完成</button>
      <button data-v="week" type="button">7 天內</button>
      <button data-v="all" type="button">全部</button>
     </div>
     <ol class="sc" id="sched"></ol>
-    <button class="addb" data-add="sched" type="button">＋ 新增排程事項</button>
+    <button class="addb" data-add="sched" type="button">＋ 新增記錄</button>
    </section>
    <section class="col" id="sec-nt" aria-labelledby="h-nt">
     <h2><span id="h-nt">參考備註</span> <small id="ntSum"></small><button class="fold" type="button" data-fold="sec-nt" aria-controls="sec-nt" aria-expanded="true">收合</button></h2>
@@ -300,6 +338,19 @@ button.pim{border:0;padding:0;width:100%;position:relative;cursor:pointer}
    </section>
   </div>
  </div>
+ <section class="board tasks" id="tasks" aria-labelledby="h-tk">
+  <div class="phead">
+   <h2><span id="h-tk">專案任務</span> <small id="tSum"></small><button class="fold" type="button" data-fold="tasks" aria-controls="tasks" aria-expanded="true">收合</button></h2>
+   <div class="pact">
+    <input class="f fsearch" id="tQ" type="search" placeholder="搜尋專案、任務、負責人" aria-label="搜尋專案任務" autocomplete="off">
+    <label class="cb"><input type="checkbox" id="tHide" checked> 隱藏已完成</label>
+    <button class="btn pri" data-add="tasks" type="button">＋ 新增任務</button>
+   </div>
+  </div>
+  <div class="tdue" id="tDue" role="status" hidden></div>
+  <div class="views tby" id="tBy" role="group" aria-label="分組方式"><button data-tby="people" type="button">依負責人</button><button data-tby="proj" type="button">依專案</button><button data-tby="status" type="button">依狀態</button></div>
+  <div id="tList"></div>
+ </section>
  <section class="board labor" id="labor" aria-labelledby="h-lb">
   <div class="phead">
    <h2><span id="h-lb">點工紀錄</span> <small id="lSum"></small><button class="fold" type="button" data-fold="labor" aria-controls="labor" aria-expanded="true">收合</button></h2>
