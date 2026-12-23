@@ -1,7 +1,6 @@
 {
 // ---------- constants ----------
 const SYSTEMS=[
- {k:'待辦事項',n:'待辦看板',d:'待辦、到期提醒、重複工作',u:'https://claude.ai/artifact/4Y2XLz1wDKBREGNXAQW8sg'},
  {k:'現場回報',n:'亞灣施工進度板',d:'自主查驗、工序勾選、基座進度',u:'https://claude.ai/artifact/4Vz7YWmRAhZQnZVCGdiAkw'},
  {k:'工作排程',n:'工作期限總表與行事曆',d:'期限總表、行事曆排程',u:'https://claude.ai/artifact/ANXW7idgeEs4vznC5FLmMW'}
 ];
@@ -17,9 +16,9 @@ const KINDS={
  tasks:{t:'專案任務',f:[['title','任務名稱','text',1],['proj','所屬專案','list'],['start','預計執行日期（開始）','date'],['end','預計執行日期（結束，可空白）','date'],['due','截止（交件）日期','date'],['people','負責人','people'],['status','任務狀態','opts'],['prio','優先級','opts'],['memo','備註','textarea']]},
  labor:{t:'點工紀錄',f:[['date','日期','date',1],['trade','工種','list',1],['qty','人數（工，可填 0.5）','number',1],['ot','加班時數（每人）','number'],['task','工作內容 / 地點','textarea'],['party','需求 / 扣款對象','list'],['memo','備註','text']]}
 };
-const LIST=['stats','sched','notes','ncats','links','pcats','photos','labor','files','tasks'];
+const LIST=['stats','sched','notes','ncats','links','pcats','photos','labor','files','tasks','todo'];
 // Sheet layout: one tab per kind, header row = Chinese labels, one item per row.
-const TAB={stats:'現況統計',sched:'事項排程',notes:'參考備註',ncats:'備註分類',links:'入口連結',pcats:'照片分類',photos:'現場照片',labor:'點工紀錄',files:'檔案位置',tasks:'專案任務',cfg:'設定',sync:'同步'};
+const TAB={stats:'現況統計',sched:'事項排程',notes:'參考備註',ncats:'備註分類',links:'入口連結',pcats:'照片分類',photos:'現場照片',labor:'點工紀錄',files:'檔案位置',tasks:'專案任務',todo:'待辦看板',cfg:'設定',sync:'同步'};
 const COLS={
  stats:[['id','ID'],['name','項目名稱'],['done','已完成'],['total','總數'],['unit','單位'],['memo','說明'],['created','建立時間'],['updated','更新時間']],
  sched:[['id','ID'],['title','事項'],['date','日期'],['who','負責/地點'],['memo','備註'],['done','已完成'],['created','建立時間'],['updated','更新時間'],['time','時間']],
@@ -30,14 +29,15 @@ const COLS={
  photos:[['id','ID'],['catName','分類'],['taken','拍攝時間'],['memo','說明'],['name','檔名'],['cat','分類ID'],['file','檔案ID'],['thumb','縮圖ID'],['size','大小(bytes)'],['arch','封存位置'],['archAt','封存時間'],['dl','下載備份時間'],['created','建立時間'],['updated','更新時間']],
  files:[['id','ID'],['type','類別'],['name','檔案名稱/用途'],['path','資料夾路徑'],['fname','檔名'],['ver','版次/日期'],['url','雲端連結'],['memo','備註'],['created','建立時間'],['updated','更新時間']],
  tasks:[['id','ID'],['proj','所屬專案'],['title','任務名稱'],['start','預計開始'],['end','預計結束'],['due','截止日期'],['prio','優先級'],['people','負責人'],['status','任務狀態'],['memo','備註'],['created','建立時間'],['updated','更新時間']],
+ todo:[['id','ID'],['areaName','區域'],['title','標題'],['status','欄位'],['due','到期日'],['pri','優先度'],['tags','標籤'],['notes','備註'],['recText','重複'],['doneAt','完成日'],['area','區域代碼'],['rec','重複設定'],['spawned','下一次ID'],['edited','已編輯'],['created','建立時間'],['updated','更新時間']],
  labor:[['id','ID'],['date','日期'],['trade','工種'],['qty','人數(工)'],['ot','加班時數(每人)'],['task','工作內容/地點'],['party','需求/扣款對象'],['memo','備註'],['created','建立時間'],['updated','更新時間']]
 };
-const BOOL={sched:['done'],notes:['pin']},NUM={stats:['done','total'],ncats:['order'],pcats:['order'],photos:['size','archAt','dl'],labor:['qty','ot']};
+const BOOL={sched:['done'],notes:['pin'],todo:['edited']},NUM={stats:['done','total'],ncats:['order'],pcats:['order'],photos:['size','archAt','dl'],labor:['qty','ot']};
 const DEF_TRADES=['點工','粗工','打石工','泥作','洗孔'],DEF_PARTIES=['永青','扣景觀','扣泥作','扣石材','扣水電'];
 const DEF_FTYPES=['數量計算表','估驗請款','圖說','規範 / 型錄','會議紀錄'];
 const DEF_NCATS=['水電工程','請款備註'];
 const TSTAT=['待處理','進行中','完成待審','延遲','已完成'],OPTS={status:TSTAT,prio:['','高','中','低']};
-const DATEF={sched:['date'],labor:['date'],tasks:['start','end','due']};
+const DATEF={sched:['date'],labor:['date'],tasks:['start','end','due'],todo:['due','doneAt']};
 const splitP=v=>[...new Set(String(v||'').split(/[、,，;；/\n]+/).map(s=>s.trim()).filter(Boolean))];
 const DEF_CATS=['景觀北側','景觀東側','景觀西側','景觀外廊','景觀中庭','5G桌交缺失'];
 const SCOPE='https://www.googleapis.com/auth/drive.file';
@@ -48,8 +48,8 @@ const ABOUT='https://www.googleapis.com/drive/v3/about';
 const LS='workstation.web.v1';
 const CLIENT_ID=((window.WS_CONFIG||{}).clientId||'').trim();
 // Pages: the station home (統計 / 記錄 / 備註) and one page per larger tool, each with its own address
-// (/tasks, /labor, /files, /photos). Switching pages keeps this document, so the Google sign-in stays.
-const PAGES={tasks:'專案任務',labor:'點工紀錄',files:'檔案位置',photos:'現場照片'};
+// (/todo, /tasks, /labor, /files, /photos). Switching pages keeps this document, so the Google sign-in stays.
+const PAGES={todo:'待辦看板',tasks:'專案任務',labor:'點工紀錄',files:'檔案位置',photos:'現場照片'};
 let PAGE=PAGES[document.documentElement.dataset.page]?document.documentElement.dataset.page:'home';
 
 // ---------- helpers ----------
@@ -78,7 +78,7 @@ function normTaken(v){
 // ---------- state ----------
 const defCats=()=>DEF_CATS.map((name,i)=>({id:'pc'+(i+1),name,order:i+1,folder:'',created:i+1,updated:i+1}));
 const defNcats=()=>DEF_NCATS.map((name,i)=>({id:'nc'+(i+1),name,order:i+1,created:i+1,updated:i+1}));
-let S={stats:[],sched:[],notes:[],ncats:defNcats(),links:[],pcats:defCats(),photos:[],labor:[],files:[],tasks:[],cfg:{title:'亞灣工作站'}};
+let S={stats:[],sched:[],notes:[],ncats:defNcats(),links:[],pcats:defCats(),photos:[],labor:[],files:[],tasks:[],todo:[],cfg:{title:'亞灣工作站'}};
 let view='open',editing=null,lastDel=null,nfilter='all';
 let token=null,tokenExp=0,tokenClient=null,sid=null,online=false;
 const dirty=new Set();
@@ -117,6 +117,15 @@ function toRows(kind){
   if(kind==='photos'&&k==='catName')return (catById(it.cat)||{}).name||'';
   if(kind==='notes'&&k==='catName')return (ncatById(it.cat)||{}).name||'';
   if(kind==='photos'&&(k==='archAt'||k==='size'||k==='dl')&&!num(it[k]))return '';
+  if(kind==='todo'){
+   if(k==='areaName')return kAreaName(kArea(it));
+   if(k==='status')return (KCOLS.find(c=>c.k===it.status)||KCOLS[0]).n;
+   if(k==='pri')return it.pri?'重要':'';
+   if(k==='tags')return (it.tags||[]).join('、');
+   if(k==='recText')return recText(it.rec);
+   if(k==='rec')return it.rec&&it.rec.type&&it.rec.type!=='none'?JSON.stringify(it.rec):'';
+   if(k==='spawned'||k==='doneAt')return it[k]||'';
+  }
   const v=it[k];return v===undefined||v===null?'':v}))];
 }
 function hashStr(s){let h1=0x811c9dc5,h2=0x9e3779b9;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);h1=Math.imul(h1^c,16777619);h2=Math.imul(h2^c,2246822519)}return (h1>>>0).toString(36)+(h2>>>0).toString(36)}
@@ -144,6 +153,14 @@ function fromRows(kind,rows){
   if(kind==='sched')o.time=normTime(o.time);
   if(kind==='photos')o.taken=normTaken(o.taken);
   for(const k of Object.keys(o))if(typeof o[k]==='number'&&!keepNum.includes(k))o[k]=String(o[k]);
+  if(kind==='todo'){
+   const st=String(o.status||'').trim();o.status=(KCOLS.find(c=>c.k===st||c.n===st)||{k:/完成|done/i.test(st)?'done':'todo'}).k;
+   if(!KAREAS.some(x=>x.k===o.area)){const z=KAREAS.find(x=>x.n===String(o.areaName||'').trim());o.area=z?z.k:''}
+   o.pri=/重要|高|^2$/.test(String(o.pri||''))?2:0;o.tags=kTags(o.tags);
+   let r=null;try{r=JSON.parse(o.rec)}catch(_){}o.rec=r&&typeof r==='object'&&r.type?r:{type:'none'};
+   o.spawned=o.spawned||false;o.doneAt=o.doneAt||null;o.title=String(o.title||'');
+   delete o.areaName;delete o.recText;
+  }
   out.push(o);
  }
  return out;
@@ -211,7 +228,7 @@ function merge(k,rows){
  }
 }
 let raced=0; // rewrites in a row after another device wrote over a save
-const SYNC_KEYS=['stats','sched','notes','ncats','links','pcats','photos','labor','files','cfg','tasks']; // fixed rows in 同步, so adding a tab never moves another tab's row
+const SYNC_KEYS=['stats','sched','notes','ncats','links','pcats','photos','labor','files','cfg','tasks','todo']; // fixed rows in 同步, so adding a tab never moves another tab's row
 const syncRow=k=>SYNC_KEYS.indexOf(k)+2;
 const syncRange=`'${TAB.sync}'!A1:B${SYNC_KEYS.length+1}`;
 // One write per save: each tab is overwritten in place and its leftover rows blanked in the same
@@ -323,7 +340,9 @@ function render(){
  const tOpen=S.tasks.filter(x=>x.status!=='已完成'),tHot=tOpen.filter(x=>x.due&&x.due<=td).length;
  const mon=td.slice(0,7),lq=S.labor.filter(x=>(x.date||'').slice(0,7)===mon).reduce((s,x)=>s+num(x.qty),0),pNew=S.photos.filter(p=>!p.arch&&p.file&&!num(p.dl)).length;
  const pgTile=(p,d,c,hot)=>`<a class="tile pg" href="/${p}" data-go="${p}"><span class="k">工作站頁面</span><span class="n">${PAGES[p]}</span><span class="c${hot?' hot':''}">${c}</span><span class="d">${d}</span><span class="go">前往 →</span></a>`;
- $('#launch').innerHTML=pgTile('tasks','依負責人、專案、狀態追蹤',tOpen.length?`未完成 ${tOpen.length}${tHot?` · 到期 ${tHot}`:''}`:'尚無任務',tHot)
+ const kOpen=S.todo.filter(x=>x.status!=='done'),kHot=kOpen.filter(x=>x.due&&x.due<=td).length;
+ $('#launch').innerHTML=pgTile('todo','依區域分欄：待辦、進行中、完成',kOpen.length?`未完成 ${kOpen.length}${kHot?` · 到期 ${kHot}`:''}`:'尚無工作',kHot)
+  +pgTile('tasks','依負責人、專案、狀態追蹤',tOpen.length?`未完成 ${tOpen.length}${tHot?` · 到期 ${tHot}`:''}`:'尚無任務',tHot)
   +pgTile('labor','每日工種、人數、扣款對象',`本月 ${Math.round(lq*100)/100} 工`)
   +pgTile('files','xlsx 存放資料夾與完整路徑',`${S.files.length} 筆`)
   +pgTile('photos','依分類、拍攝時間整理',`${S.photos.length} 張${pNew?` · 未備份 ${pNew}`:''}`)
@@ -374,10 +393,12 @@ function render(){
  if(late)parts.push(`<strong>${late} 件記錄已逾期</strong>`);
  if(dueT)parts.push(`今天有 ${dueT} 件事項`);
  if(!late&&!dueT&&open.length)parts.push(`未完成記錄 ${open.length} 件，今天無到期`);
+ const kLate=S.todo.filter(x=>x.status!=='done'&&x.due&&x.due<td).length;if(kLate)parts.push(`<strong>待辦看板逾期 ${kLate} 件</strong>`);
  const tLate=S.tasks.filter(x=>x.status!=='已完成'&&x.due&&x.due<td).length;if(tLate)parts.push(`<strong>專案任務逾期 ${tLate} 件</strong>`);
  if(lowest)parts.push(`進度最落後：${esc(lowest.name)}（${num(lowest.done)} / ${num(lowest.total)}）`);
  $('#lead').innerHTML=parts.length?parts.join('；')+'。':'從上方入口進入各系統，或在下方記錄現況、當下記錄與備註。';
 
+ renderTodo();
  renderTasks();
  renderLabor();
  renderFiles();
@@ -464,6 +485,250 @@ document.addEventListener('change',e=>{
 });
 // after saving, open the groups the task belongs to
 const showTask=x=>{for(const k of tKeys(x))topen.set(k,true)};
+
+// ---------- 待辦看板 ----------
+// Moved in from the former 待辦看板 page: site zones as swimlanes, each with 待辦 / 進行中 / 完成 columns,
+// due dates, tags, priority and repeat rules; finishing a repeating card schedules the next one.
+const KCOLS=[{k:'todo',n:'待辦'},{k:'doing',n:'進行中'},{k:'done',n:'完成'}];
+// 區域：要增減或改名，改這裡（k 是存在試算表的代碼，已使用的 k 勿更動）
+const KAREAS=[{k:'north',n:'景觀北側',c:'#2e6f8e'},{k:'east',n:'景觀東側',c:'#c26a00'},{k:'court',n:'景觀中庭',c:'#1f8a5b'},{k:'west',n:'景觀西側',c:'#7a4fbf'}];
+const KNONE={k:'none',n:'未分區',c:'#8a96a0'},KALL={k:'all',n:'全部區域',c:'var(--rule)'};
+const KPAL=['#2e6f8e','#c8371e','#7a4fbf','#1f8a5b','#c26a00','#b0306b','#3d5bd9','#6b7a1f'];
+const KWD=[...WD];
+const kArea=t=>KAREAS.some(a=>a.k===t.area)?t.area:'none';
+const kAreaName=k=>(KAREAS.find(a=>a.k===k)||KNONE).n;
+const kTags=v=>Array.isArray(v)?v.map(String):[...new Set(String(v||'').split(/[,，、#]/).map(s=>s.trim()).filter(Boolean))];
+const addD=(s,n)=>{const d=parse(s);d.setDate(d.getDate()+n);return fmt(d)};
+const addM=(s,n,dom)=>{const d=parse(s);const y=d.getFullYear(),m=d.getMonth()+n;const last=new Date(y,m+1,0).getDate();return fmt(new Date(y,m,Math.min(dom||d.getDate(),last)))};
+function nextDue(t,doneDay){
+ const r=t.rec||{type:'none'};
+ const base=(r.fromDone||!t.due)?doneDay:t.due;
+ const ev=Math.max(1,+r.every||1);
+ switch(r.type){
+  case 'daily':return addD(base,1);
+  case 'interval':return addD(base,ev);
+  case 'weekdays':{let d=addD(base,1);while([0,6].includes(parse(d).getDay()))d=addD(d,1);return d}
+  case 'weekly':{
+   const days=(r.days&&r.days.length)?r.days:[parse(t.due||base).getDay()];
+   const bw=parse(base).getDay();let d=addD(base,1);
+   for(let i=0;i<7;i++){if(days.includes(parse(d).getDay()))break;d=addD(d,1)}
+   if(ev>1&&parse(d).getDay()<=bw)d=addD(d,(ev-1)*7);
+   return d}
+  case 'monthly':return addM(base,ev,r.dom);
+  case 'yearly':return addM(base,12,r.dom);
+ }
+ return null;
+}
+function recText(r){
+ if(!r||!r.type||r.type==='none')return '';
+ const ev=+r.every||1;
+ return {daily:'每天',weekdays:'工作日',interval:`每 ${ev} 天`,
+  weekly:(ev>1?`每 ${ev} 週`:'每週')+((r.days&&r.days.length)?' '+r.days.slice().sort().map(d=>KWD[d]).join('、'):''),
+  monthly:(ev>1?`每 ${ev} 個月`:'每月')+(r.dom?` ${r.dom} 日`:''),yearly:'每年'}[r.type]||'';
+}
+const tagColor=name=>{let h=0;for(const c of name)h=(h*31+c.codePointAt(0))>>>0;return KPAL[h%KPAL.length]};
+let kview=lsGet(LS+'.kv')||'all',kq='',ktag=new Set(),karea=lsGet(LS+'.ka')||'all',kfold=new Set(),kundo=[],kedit=null;
+try{kfold=new Set(JSON.parse(lsGet(LS+'.kf')||'[]'))}catch(_){}
+const kValid=k=>k==='all'||k==='none'||KAREAS.some(a=>a.k===k);
+function kSnap(label){kundo.push({label,data:JSON.parse(JSON.stringify(S.todo))});if(kundo.length>30)kundo.shift()}
+function kUndo(){
+ const u=kundo.pop();if(!u){toast('沒有可復原的動作',false);return}
+ const cur=new Map(S.todo.map(t=>[t.id,t])),keep=new Set(u.data.map(t=>t.id)),now=Date.now();
+ for(const id of cur.keys())if(!keep.has(id))markGone('todo',id);
+ // restored rows get a fresh time, so the sheet copy written since does not win the merge
+ S.todo=u.data.map(t=>{unGone('todo',t.id);return JSON.stringify(cur.get(t.id))===JSON.stringify(t)?t:{...t,updated:now}});
+ mark('todo');render();toast('已復原：'+u.label,false);
+}
+function kUpsert(t,label){kSnap(label);const i=S.todo.findIndex(x=>x.id===t.id);if(i<0)S.todo.push(t);else S.todo[i]=t;mark('todo');render()}
+function kUndoToast(s){lastDel={kb:1};toast(s,true)}
+function kSetStatus(id,st,ar){
+ const t=S.todo.find(x=>x.id===id);if(!t)return;
+ const moveA=ar!==undefined&&kArea(t)!==ar;
+ if(t.status===st&&!moveA)return;
+ kSnap(st==='done'&&t.status!=='done'?'完成工作':moveA?'移到'+kAreaName(ar):'移動工作');
+ const was=t.status,now=Date.now(),n={...t,status:st,updated:now};
+ if(moveA)n.area=ar==='none'?'':ar;
+ if(st===was){S.todo=S.todo.map(x=>x.id===id?n:x);mark('todo');render();kUndoToast('已移到「'+kAreaName(ar)+'」');return}
+ n.doneAt=st==='done'?today():null;
+ let spawned=null;
+ if(st==='done'&&was!=='done'&&t.rec&&t.rec.type!=='none'&&!t.spawned){
+  const nd=nextDue(t,today());
+  if(nd){spawned={...n,id:uid(),status:'todo',due:nd,doneAt:null,spawned:false,edited:false,created:now,updated:now};n.spawned=spawned.id}
+ }
+ if(st!=='done'&&n.spawned){ // reopening: drop the untouched next occurrence
+  const s=S.todo.find(x=>x.id===n.spawned);
+  if(s&&s.status==='todo'&&!s.edited){S.todo=S.todo.filter(x=>x.id!==s.id);markGone('todo',s.id)}
+  n.spawned=false;
+ }
+ S.todo=S.todo.map(x=>x.id===id?n:x);if(spawned)S.todo.push(spawned);
+ mark('todo');render();
+ if(spawned)kUndoToast(`已完成，下一次：${spawned.due}（${recText(t.rec)}）`);
+ else if(st==='done')kUndoToast('已完成「'+t.title+'」');
+ else if(moveA)kUndoToast('已移到「'+kAreaName(ar)+'」');
+}
+function kDel(id){kSnap('刪除工作');const t=S.todo.find(x=>x.id===id);S.todo=S.todo.filter(x=>x.id!==id);markGone('todo',id);mark('todo');render();kUndoToast('已刪除「'+(t?t.title:'')+'」')}
+function kDue(t){
+ if(!t.due)return null;
+ const d=diff(t.due,today());
+ if(t.status==='done')return{c:'',s:t.due.slice(5).replace('-','/')};
+ if(d<0)return{c:'late',s:`逾期 ${-d} 天`};
+ if(d===0)return{c:'today',s:'今天'};
+ if(d===1)return{c:'',s:'明天'};
+ if(d<7)return{c:'',s:`週${KWD[parse(t.due).getDay()]} · ${d} 天後`};
+ return{c:'',s:t.due.slice(5).replace('-','/')};
+}
+function kMatch(t){
+ if(ktag.size&&!(t.tags||[]).some(g=>ktag.has(g)))return false;
+ if(kq){const s=(t.title+' '+(t.notes||'')+' '+(t.tags||[]).join(' ')).toLowerCase();if(!s.includes(kq))return false}
+ if(kview!=='all'){
+  if(t.status==='done'&&kview!=='today')return false;
+  if(!t.due)return false;const d=diff(t.due,today());
+  if(kview==='today'&&!(t.status==='done'?t.doneAt===today():d<=0))return false;
+  if(kview==='week'&&d>7)return false;
+  if(kview==='late'&&d>=0)return false;
+ }
+ return true;
+}
+function kSort(a,b){
+ if(a.status==='done'&&b.status==='done')return (b.updated||0)-(a.updated||0);
+ const x=a.due||'9999',y=b.due||'9999';if(x!==y)return x<y?-1:1;
+ if((b.pri||0)!==(a.pri||0))return (b.pri||0)-(a.pri||0);
+ return (a.created||0)-(b.created||0);
+}
+function kCard(t){
+ const di=kDue(t),r=recText(t.rec),idx=KCOLS.findIndex(c=>c.k===t.status);
+ return `<article class="kb-card${t.status==='done'?' done':''}${t.pri?' pri':''}" draggable="true" data-kid="${esc(t.id)}">
+  <div class="kb-r1"><button type="button" class="kb-ck" data-ka="ck" aria-label="${t.status==='done'?'標為未完成':'標為完成'}：${esc(t.title)}"></button><button type="button" class="kb-t" data-ka="ed">${esc(t.title)}</button></div>
+  ${t.notes?`<div class="kb-n">${esc(t.notes)}</div>`:''}
+  ${(di||r||(t.tags||[]).length)?`<div class="kb-meta">${di?`<span class="kb-due ${di.c}">${esc(di.s)}</span>`:''}${r?`<span class="kb-rec">↻ ${esc(r)}</span>`:''}${(t.tags||[]).map(g=>`<span class="kb-tg" style="--c:${tagColor(g)}">#${esc(g)}</span>`).join('')}</div>`:''}
+  <div class="kb-mv">${idx>0?`<button type="button" data-ka="l">← ${KCOLS[idx-1].n}</button>`:''}${idx<2?`<button type="button" data-ka="r">${KCOLS[idx+1].n} →</button>`:''}</div>
+ </article>`;
+}
+function kStat(list){const td=today(),open=list.filter(t=>t.status!=='done');return {open:open.length,late:open.filter(t=>t.due&&t.due<td).length,done:list.length-open.length,total:list.length}}
+function kColHTML(c,a,lt){
+ const items=lt.filter(t=>t.status===c.k&&kMatch(t)).sort(kSort),total=lt.filter(t=>t.status===c.k).length;
+ return `<section class="kb-col" data-kcol="${c.k}" data-karea="${a.k}"><h4>${c.n}<small>${items.length===total?total:items.length+' / '+total}</small></h4>
+  <div class="kb-list">${items.map(kCard).join('')||`<div class="kb-empty">${total?'沒有符合篩選的工作':'拖曳卡片到這裡'}</div>`}
+  ${c.k!=='done'?`<button type="button" class="kb-add" data-ka="new" data-kcol="${c.k}" data-karea="${a.k}">＋ 新增到「${c.n}」</button>`:''}</div></section>`;
+}
+function kLane(a){
+ const lt=S.todo.filter(t=>kArea(t)===a.k),s=kStat(lt),fold=karea==='all'&&(kfold.has(a.k)||(!lt.length&&!kfold.has('+'+a.k))); // a zone with no cards starts folded
+ return `<section class="kb-lane${fold?' kb-fold':''}" style="--c:${a.c}">
+  <div class="kb-lh"><h3><i class="kb-dot"></i>${esc(a.n)}</h3><span class="kb-sum">未完成 ${s.open}${s.late?` · <span class="kb-late">逾期 ${s.late}</span>`:''} · 完成 ${s.done}/${s.total}</span><span class="kb-sp"></span>
+  <button type="button" class="kb-lb" data-ka="new" data-kcol="todo" data-karea="${a.k}">＋ 新增</button>${karea==='all'?`<button type="button" class="kb-lb" data-ka="fold" data-karea="${a.k}" aria-expanded="${!fold}">${fold?'展開':'收合'}</button>`:''}</div>
+  <div class="kb-cols">${KCOLS.map(c=>kColHTML(c,a,lt)).join('')}</div></section>`;
+}
+function renderTodo(){
+ const td=today(),all=S.todo;
+ if(!kValid(karea)||(karea==='none'&&!all.some(t=>kArea(t)==='none')))karea='all';
+ const scope=karea==='all'?all:all.filter(t=>kArea(t)===karea);
+ const open=scope.filter(t=>t.status!=='done'),late=open.filter(t=>t.due&&t.due<td).length,dueT=open.filter(t=>t.due===td).length;
+ const wk=open.filter(t=>t.due&&diff(t.due,td)>=0&&diff(t.due,td)<=7).length,doneT=scope.filter(t=>t.status==='done'&&t.doneAt===td).length;
+ const aOpen=all.filter(t=>t.status!=='done'),aLate=aOpen.filter(t=>t.due&&t.due<td).length,aToday=aOpen.filter(t=>t.due===td).length;
+ $('#nKb').textContent=aLate+aToday?String(aLate+aToday):'';
+ $('#kSum').textContent=all.length?`未完成 ${aOpen.length}${aToday?` · 今天 ${aToday}`:''}${aLate?` · 逾期 ${aLate}`:''}`:'';
+ for(const b of $('#kViews').children)b.setAttribute('aria-pressed',b.dataset.kv===kview);
+ $('#kStats').innerHTML=all.length?[[late,'逾期',late>0],[dueT,'今天到期'],[wk,'7 天內'],[doneT,'今天完成']].map(([n,l,h])=>`<div class="kb-stat${h?' hot':''}"><b>${n}</b><span>${l}</span></div>`).join(''):'';
+ const pre=karea==='all'?'':kAreaName(karea)+'：';
+ $('#kLead').textContent=!all.length?'':pre+(late?`有 ${late} 件工作已逾期`:dueT?`今天有 ${dueT} 件工作到期`:open.length?`手上 ${open.length} 件工作，今天無到期`:scope.length?'全部完成，做得好':'尚無工作');
+ const hasNone=all.some(t=>kArea(t)==='none');
+ $('#kZones').innerHTML=all.length?[KALL,...KAREAS,...(hasNone?[KNONE]:[])].map(a=>{
+  const s=kStat(a.k==='all'?all:all.filter(t=>kArea(t)===a.k)),pct=s.total?Math.round(s.done/s.total*100):0;
+  return `<button type="button" class="kb-zone" data-kz="${a.k}" aria-pressed="${karea===a.k}" style="--c:${a.c}"><b><i class="kb-dot"></i>${esc(a.n)}</b><small>未完成 ${s.open}${s.late?` · <span class="kb-late">逾期 ${s.late}</span>`:''} · ${pct}%</small><span class="kb-pg"><i style="width:${pct}%"></i></span></button>`;
+ }).join(''):'';
+ const tags=[...new Set(scope.flatMap(t=>t.tags||[]))].sort((a,b)=>a.localeCompare(b,'zh-Hant'));
+ for(const g of [...ktag])if(!tags.includes(g))ktag.delete(g);
+ $('#kTagBar').innerHTML=tags.length?tags.map(g=>`<button type="button" class="kb-chip" style="--c:${tagColor(g)}" data-ktag="${esc(g)}" aria-pressed="${ktag.has(g)}"><i></i>${esc(g)} <span>${scope.filter(t=>t.status!=='done'&&(t.tags||[]).includes(g)).length}</span></button>`).join('')+(ktag.size?`<button type="button" class="kb-chip" data-ktag="" style="--c:var(--mute)">清除篩選</button>`:''):'';
+ if(!all.length){$('#kBoard').innerHTML='<p class="empty">看板是空的。按「＋ 新增工作」，可設到期日、區域、標籤和重複（每天、工作日、每週、每月…）；完成重複工作會自動排下一次。</p>';return}
+ const lanes=karea==='all'?[...KAREAS,...(hasNone?[KNONE]:[])]:[KAREAS.find(a=>a.k===karea)||KNONE];
+ $('#kBoard').innerHTML=lanes.map(kLane).join('');
+}
+// dialog
+const kdlg=$('#kdlg');
+$('#kArea').innerHTML=KAREAS.map(a=>`<option value="${a.k}">${esc(a.n)}</option>`).join('')+'<option value="">未分區</option>';
+$('#kWeekly').innerHTML=KWD.map((w,i)=>`<label><input type="checkbox" value="${i}" id="kwd${i}"><span>${w}</span></label>`).join('');
+function kRecUI(){
+ const v=$('#kRec').value;
+ $('#kWeekly').hidden=v!=='weekly';
+ $('#kEvery').hidden=!['interval','weekly','monthly'].includes(v);
+ $('#kUnit').textContent={interval:'天',weekly:'週',monthly:'個月'}[v]||'天';
+ $('#kFrom').hidden=v==='none';
+}
+function kOpen(t,colKey,areaKey){
+ kedit=t||null;
+ $('#kdlgT').textContent=t?'編輯工作':'新增工作';
+ $('#kTitle').value=t?t.title:'';$('#kNotes').value=t?t.notes||'':'';$('#kDue').value=t?t.due||'':'';
+ $('#kStatus').value=t?t.status:(colKey||'todo');
+ $('#kTagsIn').value=t?(t.tags||[]).join(', '):[...ktag].join(', ');
+ $('#kTagList').innerHTML=[...new Set(S.todo.flatMap(x=>x.tags||[]))].map(g=>`<option value="${esc(g)}">`).join('');
+ const la=lsGet(LS+'.kla')||'';
+ const ak=t?kArea(t):(areaKey&&areaKey!=='all'?areaKey:(karea!=='all'?karea:(KAREAS.some(a=>a.k===la)?la:KAREAS[0].k)));
+ $('#kArea').value=ak==='none'?'':ak;
+ $('#kPri').value=String(t?t.pri||0:0);
+ const r=(t&&t.rec)||{type:'none'};
+ $('#kRec').value=r.type||'none';$('#kEveryN').value=r.every||(r.type==='interval'?2:1);
+ $('#kFromDone').checked=!!r.fromDone;
+ KWD.forEach((_,i)=>{$('#kwd'+i).checked=(r.days||[]).includes(i)});
+ $('#kDel').hidden=!t;$('#kErr').hidden=true;
+ kRecUI();kdlg.showModal();$('#kTitle').focus();
+}
+$('#kRec').addEventListener('change',()=>{
+ kRecUI();
+ if($('#kRec').value==='weekly'&&!KWD.some((_,i)=>$('#kwd'+i).checked)){const d=$('#kDue').value?parse($('#kDue').value).getDay():new Date().getDay();$('#kwd'+d).checked=true}
+ if($('#kRec').value!=='none'&&!$('#kDue').value)$('#kDue').value=today();
+});
+$('#kQd').addEventListener('click',e=>{
+ const d=e.target.dataset.d;if(d===undefined)return;
+ if(d==='x')$('#kDue').value='';
+ else if(d==='w'){const k=(8-new Date().getDay())%7||7;$('#kDue').value=addD(today(),k)}
+ else $('#kDue').value=addD(today(),+d);
+});
+$('#kfrm').addEventListener('submit',e=>{
+ e.preventDefault();
+ const title=$('#kTitle').value.trim();if(!title)return;
+ const type=$('#kRec').value,due=$('#kDue').value,rec={type};
+ if(type==='weekly'&&!KWD.some((_,i)=>$('#kwd'+i).checked)){$('#kErr').textContent='每週重複請至少選一天';$('#kErr').hidden=false;return}
+ if(['interval','weekly','monthly'].includes(type))rec.every=Math.min(365,Math.max(1,parseInt($('#kEveryN').value)||1));
+ if(type==='weekly')rec.days=KWD.map((_,i)=>i).filter(i=>$('#kwd'+i).checked);
+ if(type==='monthly'||type==='yearly')rec.dom=due?parse(due).getDate():new Date().getDate();
+ if(type!=='none'&&$('#kFromDone').checked)rec.fromDone=true;
+ const tags=kTags($('#kTagsIn').value).slice(0,12),status=$('#kStatus').value,ar=$('#kArea').value;
+ if(ar)lsSet(LS+'.kla',ar);
+ const base=kedit||{id:uid(),created:Date.now(),spawned:false,doneAt:null};
+ const t={...base,title,area:ar,notes:$('#kNotes').value.trim(),due,tags,pri:+$('#kPri').value,rec,updated:Date.now(),edited:!!kedit};
+ const was=kedit;kdlg.close();
+ if(was&&was.status!==status){t.status=was.status;kUpsert(t,'編輯工作');kSetStatus(t.id,status)}
+ else{t.status=status;if(status==='done'&&!t.doneAt)t.doneAt=today();kUpsert(t,was?'編輯工作':'新增工作')}
+});
+$('#kCancel').addEventListener('click',()=>kdlg.close());
+$('#kDel').addEventListener('click',()=>{const id=kedit&&kedit.id;kdlg.close();if(id)kDel(id)});
+kdlg.addEventListener('close',()=>{kedit=null});
+// events
+$('#kNew').addEventListener('click',()=>kOpen(null));
+$('#kQ').addEventListener('input',e=>{kq=e.target.value.trim().toLowerCase();renderTodo()});
+$('#kUndo').addEventListener('click',kUndo);
+$('#kClear').addEventListener('click',()=>{const d=S.todo.filter(t=>t.status==='done');if(!d.length)return toast('沒有已完成的工作',false);kSnap('清除已完成');S.todo=S.todo.filter(t=>t.status!=='done');d.forEach(t=>markGone('todo',t.id));mark('todo');render();kUndoToast(`已清除 ${d.length} 件已完成工作`)});
+$('#todo').addEventListener('click',e=>{
+ const v=e.target.closest('[data-kv]');if(v){kview=v.dataset.kv;lsSet(LS+'.kv',kview);renderTodo();return}
+ const z=e.target.closest('[data-kz]');if(z){karea=z.dataset.kz;lsSet(LS+'.ka',karea);renderTodo();return}
+ const g=e.target.closest('[data-ktag]');if(g){const k=g.dataset.ktag;if(!k)ktag.clear();else if(ktag.has(k))ktag.delete(k);else ktag.add(k);renderTodo();return}
+ const b=e.target.closest('[data-ka]');if(!b)return;const a=b.dataset.ka;
+ if(a==='new')return kOpen(null,b.dataset.kcol,b.dataset.karea);
+ if(a==='fold'){const k=b.dataset.karea;if(b.getAttribute('aria-expanded')==='true'){kfold.add(k);kfold.delete('+'+k)}else{kfold.delete(k);kfold.add('+'+k)}lsSet(LS+'.kf',JSON.stringify([...kfold]));return renderTodo()}
+ const id=b.closest('.kb-card')?.dataset.kid,t=S.todo.find(x=>x.id===id);if(!t)return;
+ const idx=KCOLS.findIndex(c=>c.k===t.status);
+ if(a==='ck')kSetStatus(id,t.status==='done'?'todo':'done');
+ else if(a==='ed')kOpen(t);
+ else if(a==='l'&&idx>0)kSetStatus(id,KCOLS[idx-1].k);
+ else if(a==='r'&&idx<2)kSetStatus(id,KCOLS[idx+1].k);
+});
+// drag a card to another column or zone
+let kDrag=null;
+const kb=$('#kBoard');
+kb.addEventListener('dragstart',e=>{const c=e.target.closest('.kb-card');if(!c)return;kDrag=c.dataset.kid;c.classList.add('dragging');e.dataTransfer.effectAllowed='move';try{e.dataTransfer.setData('text/plain',kDrag)}catch(_){}});
+kb.addEventListener('dragend',e=>{e.target.closest('.kb-card')?.classList.remove('dragging');document.querySelectorAll('.kb-col.over').forEach(x=>x.classList.remove('over'))});
+kb.addEventListener('dragover',e=>{const c=e.target.closest('.kb-col');if(!c||!kDrag)return;e.preventDefault();document.querySelectorAll('.kb-col.over').forEach(x=>x!==c&&x.classList.remove('over'));c.classList.add('over')});
+kb.addEventListener('drop',e=>{const c=e.target.closest('.kb-col');if(!c||!kDrag)return;e.preventDefault();const id=kDrag;kDrag=null;c.classList.remove('over');kSetStatus(id,c.dataset.kcol,c.dataset.karea)});
 
 // ---------- 點工紀錄 ----------
 // One row per trade per day (e.g. 粗工 ×2 扣景觀). The month view groups rows by day and totals
@@ -999,6 +1264,7 @@ $('#impCancel').addEventListener('click',()=>imp.close());
 $('#impFrm').addEventListener('submit',e=>{
  e.preventDefault();
  let v;try{v=JSON.parse($('#impTxt').value)}catch(_){$('#impErr').textContent='不是有效的 JSON';$('#impErr').hidden=false;return}
+ if(Array.isArray(v))v={todo:v}; // backup copied from the former 待辦看板 page
  if(!v||typeof v!=='object'){$('#impErr').textContent='格式不符';$('#impErr').hidden=false;return}
  let n=0;
  for(const k of LIST){
@@ -1009,6 +1275,7 @@ $('#impFrm').addEventListener('submit',e=>{
    for(const b of BOOL[k]||[])it[b]=!!it[b];
    for(const x of NUM[k]||[])it[x]=num(it[x]);
    if(k==='photos')it.taken=normTaken(it.taken);
+   if(k==='todo'){it.title=String(it.title||'');it.tags=kTags(it.tags);it.rec=it.rec&&it.rec.type?it.rec:{type:'none'};it.status=KCOLS.some(c=>c.k===it.status)?it.status:'todo';it.pri=+it.pri?2:0}
    const i=S[k].findIndex(x=>x.id===it.id);if(i<0)S[k].push(it);else S[k][i]=it;unGone(k,it.id);n++;
   }
   dirty.add(k);
@@ -1021,6 +1288,7 @@ $('#impFrm').addEventListener('submit',e=>{
 let tt;
 function toast(s,undo){$('#toastT').textContent=s;$('#toastU').hidden=!undo;const el=$('#toast');el.style.display='flex';clearTimeout(tt);tt=setTimeout(()=>el.style.display='none',6000)}
 $('#toastU').addEventListener('click',()=>{$('#toast').style.display='none';if(!lastDel)return;
+ if(lastDel.kb){lastDel=null;kUndo();return}
  if(lastDel.tst){const{tst,prev}=lastDel;lastDel=null;S.tasks=S.tasks.map(x=>x.id===tst?{...x,status:prev,updated:Date.now()}:x);mark('tasks');render();return}
  if(lastDel.ck){const id=lastDel.ck;lastDel=null;S.sched=S.sched.map(x=>x.id===id?{...x,done:false,updated:Date.now()}:x);mark('sched');render();return}
  const{kind,item,moved}=lastDel;lastDel=null;S[kind].push(item);unGone(kind,item.id);mark(kind);if(moved&&moved.length){const now=Date.now();S.notes=S.notes.map(x=>moved.includes(x.id)?{...x,cat:item.id,updated:now}:x);mark('notes')}if(kind==='photos')trashFiles(item,false);render()});
@@ -1046,10 +1314,10 @@ document.addEventListener('click',e=>{
 });
 $('#views').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;view=b.dataset.v;more.sched=false;lsSet(LS+'.view',view);render()});
 $('#renameBtn').addEventListener('click',()=>openDlg('cfg',S.cfg));
-$('#copyBtn').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(JSON.stringify({stats:S.stats,sched:S.sched,notes:S.notes,ncats:S.ncats,links:S.links,pcats:S.pcats,photos:S.photos,labor:S.labor,files:S.files,tasks:S.tasks,cfg:{title:S.cfg.title}},null,1));toast('已複製 JSON 備份',false)}catch(_){toast('無法存取剪貼簿',false)}});
+$('#copyBtn').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(JSON.stringify({stats:S.stats,sched:S.sched,notes:S.notes,ncats:S.ncats,links:S.links,pcats:S.pcats,photos:S.photos,labor:S.labor,files:S.files,tasks:S.tasks,todo:S.todo,cfg:{title:S.cfg.title}},null,1));toast('已複製 JSON 備份',false)}catch(_){toast('無法存取剪貼簿',false)}});
 
 // pick up edits made directly in the spreadsheet or on another device
-setInterval(()=>{if(document.visibilityState==='visible'&&authed()&&!dlg.open&&!imp.open&&!dirty.size&&!uploading)load();else if(!dlg.open)render()},60000);
+setInterval(()=>{if(document.visibilityState==='visible'&&authed()&&!dlg.open&&!imp.open&&!kdlg.open&&!dirty.size&&!uploading)load();else if(!dlg.open)render()},60000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&authed()&&!dirty.size&&!uploading)load()});
 window.addEventListener('online',()=>{if(dirty.size)flush()});
 
@@ -1080,7 +1348,7 @@ function go(p,push){
 }
 document.addEventListener('click',e=>{
  const a=e.target.closest('a[data-go]');if(!a||e.button||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return; // modified clicks open a new tab as usual
- e.preventDefault();if(dlg.open)dlg.close();go(a.dataset.go,a.dataset.go!==PAGE);
+ e.preventDefault();if(dlg.open)dlg.close();if(kdlg.open)kdlg.close();go(a.dataset.go,a.dataset.go!==PAGE);
 });
 window.addEventListener('popstate',()=>go(pageOf(),false));
 // old bookmarks such as /#photos open that page under its own address

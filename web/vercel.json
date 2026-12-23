@@ -24,6 +24,10 @@
   ],
   "rewrites": [
     {
+      "source": "/todo",
+      "destination": "/index.html"
+    },
+    {
       "source": "/tasks",
       "destination": "/index.html"
     },
