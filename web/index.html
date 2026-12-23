@@ -138,6 +138,59 @@ textarea.f{min-height:84px;resize:vertical}
 .tdy .tst{flex:none}
 .tdy .mt{display:flex;flex-wrap:wrap;gap:2px 10px;font-size:13px;color:var(--mute)}
 .snap a{color:var(--brick);font-weight:600;white-space:nowrap}
+/* 施工進度板 */
+.prog{padding:0 18px 22px}
+.ptiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;margin-bottom:16px}
+.ptile{border:1px solid var(--line);border-top:4px solid var(--rule);padding:10px 12px;display:flex;flex-direction:column;gap:4px}
+.ptile.hot{border-top-color:var(--brick)}
+.ptile .k{font-size:13px;color:var(--mute)}
+.ptile .v{font-size:28px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+.ptile .v small{font-size:14px;font-weight:500;color:var(--mute)}
+.ptile .d{font-size:13px;color:var(--mute)}
+.ptile .lk{border:0;background:none;text-decoration:underline;color:var(--brick);font-weight:600;min-height:32px;padding:0;font-size:13px}
+.pbar{display:block;height:8px;background:var(--soft)}
+.pbar i{display:block;height:100%;background:var(--rule)}
+.pzl{list-style:none;margin:0;padding:0;font-size:14px}
+.pzl li{display:flex;justify-content:space-between;gap:8px;border-bottom:1px dashed var(--line);padding:2px 0}
+.pblk{border:1px solid var(--line);padding:0 14px 14px;margin-bottom:16px;scroll-margin-top:58px}
+.pbh{display:flex;align-items:baseline;gap:10px;font-size:18px;margin:0 -14px 10px;padding:10px 14px 8px;border-bottom:2px solid var(--rule)}
+.pbh small{font-size:13px;font-weight:500;color:var(--mute)}
+.pblk.folded>:not(.pbh){display:none!important}
+.pblk.folded{padding-bottom:0}.pblk.folded>.pbh{margin-bottom:0;border-bottom:0}
+.ckbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px}
+.ckbar .lnav b{min-width:11em}
+#cCopy:disabled{opacity:.5;cursor:default}
+ul.ckl{list-style:none;margin:0;padding:0}
+.ckr,.ckh{display:grid;grid-template-columns:34px minmax(0,1fr);align-items:center;border-bottom:1px solid var(--line);padding:6px 0}
+.ckh{font-size:12.5px;color:var(--mute);padding:4px 0}
+.ckh,.ckb{grid-template-columns:minmax(0,1.2fr) minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr)}
+.ckh{display:grid;grid-template-columns:34px minmax(0,1.2fr) minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr)}
+.ckb{display:grid;gap:2px 10px;border:0;background:none;padding:0;text-align:start;font-size:14.5px;line-height:1.4;width:100%}
+.ckb .cw{font-weight:700;overflow-wrap:anywhere}.ckb .ci{overflow-wrap:anywhere}
+.ckb .cz,.ckb .cm{font-size:13px;color:var(--mute);overflow-wrap:anywhere}
+.cdt{color:var(--brick);font-weight:700}
+.ckr.done .ckb{color:var(--mute)}.ckr.done .ckb .cw,.ckr.done .ckb .ci{text-decoration:line-through}
+.ckold{font-size:13px;font-weight:700;color:var(--brick);padding:12px 0 2px;border-bottom:1px solid var(--line)}
+.zgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px;align-items:start}
+.zc{border:1px solid var(--line);padding:0 14px 12px}
+.zh{display:flex;align-items:baseline;gap:8px;margin:0 -14px 6px;padding:10px 14px 8px;border-bottom:2px solid var(--rule)}
+.zl{display:inline-grid;place-items:center;width:28px;height:28px;border:2px solid var(--rule);border-radius:50%;font-size:15px;flex:none}
+.zh .tt{border:0;background:none;padding:0;font-size:18px;font-weight:700;text-align:start}
+.zp{margin-left:auto;font-weight:800;font-size:18px}
+ol.wl{margin:0;padding:0 0 0 22px}
+.wl li{padding:8px 0;border-bottom:1px solid var(--line)}
+.wl .tt{border:0;background:none;padding:0;text-align:start;font-weight:600;font-size:15px;overflow-wrap:anywhere}
+.wrow{display:flex;align-items:center;gap:8px;margin-top:4px}
+.wrow .pbar{flex:1}
+.wp{min-width:3.2em;text-align:end;font-weight:700;font-variant-numeric:tabular-nums}
+.wl li.wdone .pbar i{background:var(--ok)}
+.wm{display:block;font-size:13px;color:var(--mute);margin-top:2px;white-space:pre-line}
+.zadd{min-height:120px;border:1px dashed var(--line);background:none;color:var(--mute);font-size:15px;font-weight:600}
+@media(max-width:640px){
+ .ckh{display:none}
+ .ckb{grid-template-columns:minmax(0,1fr)}
+ .ckb .cw,.ckb .ci{display:inline}
+}
 /* labor */
 .labor{padding:0 18px 22px}
 .lnav{display:flex;align-items:center;gap:4px}
@@ -264,9 +317,9 @@ button.pim{border:0;padding:0;width:100%;position:relative;cursor:pointer}
 @media(max-width:520px){.launch{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding-bottom:14px}.tile{min-height:0;padding:10px 12px 8px;border-top-width:4px}.tile .n{font-size:16px}.tile .d{display:none}.tile .go{font-size:13px}.tile.add{min-height:52px;font-size:14px}}
 [hidden]{display:none!important}
 /* pages: home shows the station board, each tool has its own page */
-html[data-page=home] main>[data-pg]:not([data-pg=home]),html[data-page=tasks] main>[data-pg]:not([data-pg=tasks]),html[data-page=labor] main>[data-pg]:not([data-pg=labor]),html[data-page=files] main>[data-pg]:not([data-pg=files]),html[data-page=photos] main>[data-pg]:not([data-pg=photos]),
+html[data-page=home] main>[data-pg]:not([data-pg=home]),html[data-page=progress] main>[data-pg]:not([data-pg=progress]),html[data-page=tasks] main>[data-pg]:not([data-pg=tasks]),html[data-page=labor] main>[data-pg]:not([data-pg=labor]),html[data-page=files] main>[data-pg]:not([data-pg=files]),html[data-page=photos] main>[data-pg]:not([data-pg=photos]),
 html[data-page]:not([data-page=home]) .launch,html[data-page]:not([data-page=home]) #lead,html[data-page]:not([data-page=home]) #renameBtn,html[data-page=home] .crumb,html:not([data-page]) .crumb,
-html[data-page=tasks] .rwrap,html[data-page=labor] .rwrap,html[data-page=files] .rwrap,
+html[data-page=progress] .rwrap,html[data-page=tasks] .rwrap,html[data-page=labor] .rwrap,html[data-page=files] .rwrap,
 html[data-page=home] .snin [data-sub],html[data-page]:not([data-page=home]) .snin [data-home]{display:none!important}
 html[data-page]:not([data-page=home]) .phead h2>span[id]{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .crumb{display:inline-flex;align-items:center;min-height:40px;font-size:14px;font-weight:600;color:var(--mute);text-decoration:none;margin-bottom:2px}
@@ -331,7 +384,7 @@ html[data-page]:not([data-page=home]) .snsep{display:none}
 <div class="wrap"><div class="gbar" id="gbar"><span id="gmsg">尚未連線 Google 雲端硬碟，資料暫存在此瀏覽器。</span><span><a id="sheetLink" href="#" target="_blank" rel="noopener" hidden>開啟資料試算表 →</a> <button class="gbtn" id="loginBtn" type="button">用 Google 登入</button></span></div></div>
 <div class="wrap rwrap"><div class="rbar" id="rbar" role="status" hidden><span id="rmsg"></span><span class="racts"><button class="gbtn" type="button" data-rem="go">現在下載</button><button class="lk" type="button" data-rem="later">明天再提醒</button><button class="lk" type="button" data-rem="skip">這個月先不用</button><button class="lk" type="button" data-rem="set">提醒設定</button></span></div></div>
 <nav class="wrap launch" id="launch" aria-label="系統入口"></nav>
-<nav class="secnav" id="secnav" aria-label="快速跳到區塊"><div class="wrap snin"><a href="/" data-go="home" data-sub>工作站首頁</a><a href="#sec-sc" data-home>記錄<small id="nSc"></small></a><a href="#sec-st" data-home>今日任務<small id="nSt"></small></a><a href="#sec-nt" data-home>備註</a><span class="snsep" aria-hidden="true"></span><a href="/tasks" data-go="tasks">任務<small id="nTk"></small></a><a href="/labor" data-go="labor">點工</a><a href="/files" data-go="files">檔案</a><a href="/photos" data-go="photos">照片</a><button type="button" id="toTop">↑ 頂端</button></div></nav>
+<nav class="secnav" id="secnav" aria-label="快速跳到區塊"><div class="wrap snin"><a href="/" data-go="home" data-sub>工作站首頁</a><a href="#sec-sc" data-home>記錄<small id="nSc"></small></a><a href="#sec-st" data-home>今日任務<small id="nSt"></small></a><a href="#sec-nt" data-home>備註</a><span class="snsep" aria-hidden="true"></span><a href="/progress" data-go="progress">進度<small id="nPg"></small></a><a href="/tasks" data-go="tasks">任務<small id="nTk"></small></a><a href="/labor" data-go="labor">點工</a><a href="/files" data-go="files">檔案</a><a href="/photos" data-go="photos">照片</a><button type="button" id="toTop">↑ 頂端</button></div></nav>
 
 <main class="wrap">
  <div class="board" data-pg="home">
@@ -362,6 +415,28 @@ html[data-page]:not([data-page=home]) .snsep{display:none}
    </section>
   </div>
  </div>
+ <section class="board prog" id="progress" data-pg="progress" aria-labelledby="h-pg">
+  <div class="phead">
+   <h2><span id="h-pg">施工進度板</span> <small id="pgSum"></small></h2>
+   <div class="pact">
+    <button class="btn" data-add="zones" type="button">＋ 新增分區</button>
+    <button class="btn pri" data-add="checks" type="button">＋ 新增自檢項目</button>
+   </div>
+  </div>
+  <div class="ptiles" id="pgTiles"></div>
+  <div class="pblk" id="sec-ck">
+   <h3 class="pbh"><span>A　施工自檢</span><small id="ckSum"></small><button class="fold" type="button" data-fold="sec-ck" aria-controls="sec-ck" aria-expanded="true">收合</button></h3>
+   <div class="ckbar">
+    <span class="lnav"><button type="button" id="cPrev" aria-label="前一天">‹</button><b id="cDate"></b><button type="button" id="cNext" aria-label="後一天">›</button></span>
+    <button class="btn" id="cToday" type="button">回到今天</button>
+    <button class="btn" id="cCopy" type="button">帶入前一次的項目</button>
+   </div>
+   <ul class="ckl" id="ckList"></ul>
+   <button class="addb" data-add="checks" type="button">＋ 新增自檢項目</button>
+  </div>
+  <div class="zgrid" id="zGrid"></div>
+  <p class="fnote">工項、分區都可自由新增、改名、調整排序（編輯時改「排序」數字）與刪除；進度用 ＋／− 每次調 10%，或點工項名稱直接輸入。</p>
+ </section>
  <section class="board tasks" id="tasks" data-pg="tasks" aria-labelledby="h-tk">
   <div class="phead">
    <h2><span id="h-tk">專案任務</span> <small id="tSum"></small></h2>
@@ -417,7 +492,7 @@ html[data-page]:not([data-page=home]) .snsep{display:none}
 </main>
 
 <footer class="wrap">
- <span>資料存在你 Google 雲端硬碟的「亞灣工作站資料」試算表，照片存在「亞灣工作站照片」資料夾；上方入口開啟各頁面與其他系統。</span>
+ <span>資料存在你 Google 雲端硬碟的「亞灣工作站資料」試算表，照片存在「亞灣工作站照片」資料夾；上方入口開啟各頁面（施工進度板、專案任務、點工、檔案、照片）與其他系統。</span>
  <span><button id="importBtn" type="button">匯入 JSON</button> · <button id="copyBtn" type="button">複製 JSON 備份</button></span>
 </footer>
 
