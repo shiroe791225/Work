@@ -131,6 +131,13 @@ textarea.f{min-height:84px;resize:vertical}
 .prem{display:flex;flex-wrap:wrap;gap:2px 14px;align-items:center;font-size:13.5px;color:var(--mute);margin:-6px 0 10px}
 .prem button{border:0;background:none;text-decoration:underline;color:var(--ink);min-height:36px;padding:0;font-size:13.5px}
 .gbtn{min-height:44px;padding:0 16px;border:1px solid var(--rule);background:var(--rule);color:var(--panel);font-weight:700}
+/* 今日任務 */
+.tdy{padding:10px 0;border-bottom:1px solid var(--line);display:grid;gap:4px}
+.tdy .r1{display:flex;gap:8px;align-items:flex-start;justify-content:space-between}
+.tdy .tt{border:0;background:none;padding:0;text-align:start;font-weight:700;line-height:1.35;overflow-wrap:anywhere}
+.tdy .tst{flex:none}
+.tdy .mt{display:flex;flex-wrap:wrap;gap:2px 10px;font-size:13px;color:var(--mute)}
+.snap a{color:var(--brick);font-weight:600;white-space:nowrap}
 /* labor */
 .labor{padding:0 18px 22px}
 .lnav{display:flex;align-items:center;gap:4px}
@@ -324,16 +331,16 @@ html[data-page]:not([data-page=home]) .snsep{display:none}
 <div class="wrap"><div class="gbar" id="gbar"><span id="gmsg">尚未連線 Google 雲端硬碟，資料暫存在此瀏覽器。</span><span><a id="sheetLink" href="#" target="_blank" rel="noopener" hidden>開啟資料試算表 →</a> <button class="gbtn" id="loginBtn" type="button">用 Google 登入</button></span></div></div>
 <div class="wrap rwrap"><div class="rbar" id="rbar" role="status" hidden><span id="rmsg"></span><span class="racts"><button class="gbtn" type="button" data-rem="go">現在下載</button><button class="lk" type="button" data-rem="later">明天再提醒</button><button class="lk" type="button" data-rem="skip">這個月先不用</button><button class="lk" type="button" data-rem="set">提醒設定</button></span></div></div>
 <nav class="wrap launch" id="launch" aria-label="系統入口"></nav>
-<nav class="secnav" id="secnav" aria-label="快速跳到區塊"><div class="wrap snin"><a href="/" data-go="home" data-sub>工作站首頁</a><a href="#sec-sc" data-home>記錄<small id="nSc"></small></a><a href="#sec-st" data-home>統計</a><a href="#sec-nt" data-home>備註</a><span class="snsep" aria-hidden="true"></span><a href="/tasks" data-go="tasks">任務<small id="nTk"></small></a><a href="/labor" data-go="labor">點工</a><a href="/files" data-go="files">檔案</a><a href="/photos" data-go="photos">照片</a><button type="button" id="toTop">↑ 頂端</button></div></nav>
+<nav class="secnav" id="secnav" aria-label="快速跳到區塊"><div class="wrap snin"><a href="/" data-go="home" data-sub>工作站首頁</a><a href="#sec-sc" data-home>記錄<small id="nSc"></small></a><a href="#sec-st" data-home>今日任務<small id="nSt"></small></a><a href="#sec-nt" data-home>備註</a><span class="snsep" aria-hidden="true"></span><a href="/tasks" data-go="tasks">任務<small id="nTk"></small></a><a href="/labor" data-go="labor">點工</a><a href="/files" data-go="files">檔案</a><a href="/photos" data-go="photos">照片</a><button type="button" id="toTop">↑ 頂端</button></div></nav>
 
 <main class="wrap">
  <div class="board" data-pg="home">
   <div class="grid">
    <section class="col" id="sec-st" aria-labelledby="h-st">
-    <h2><span id="h-st">現況統計表</span> <small id="stSum"></small><button class="fold" type="button" data-fold="sec-st" aria-controls="sec-st" aria-expanded="true">收合</button></h2>
+    <h2><span id="h-st">今日任務</span> <small id="stSum"></small><button class="fold" type="button" data-fold="sec-st" aria-controls="sec-st" aria-expanded="true">收合</button></h2>
     <div id="stats"></div>
-    <button class="addb" data-add="stats" type="button">＋ 新增統計項目</button>
-    <p class="snap">點項目名稱可編輯；用 − ＋ 直接更新完成量。</p>
+    <button class="addb" data-ttoday type="button">＋ 新增今日任務</button>
+    <p class="snap">列出今天執行、今天截止及已逾期的未完成專案任務；狀態可直接切換。<a href="/tasks" data-go="tasks">看全部專案任務 →</a></p>
    </section>
    <section class="col" id="sec-sc" aria-labelledby="h-sc">
     <h2><span id="h-sc">當下記錄</span> <small id="scSum"></small><button class="fold" type="button" data-fold="sec-sc" aria-controls="sec-sc" aria-expanded="true">收合</button></h2>
@@ -410,7 +417,7 @@ html[data-page]:not([data-page=home]) .snsep{display:none}
 </main>
 
 <footer class="wrap">
- <span>資料存在你 Google 雲端硬碟的「亞灣工作站資料」試算表，照片存在「亞灣工作站照片」資料夾；上方三個入口開啟原系統頁面。</span>
+ <span>資料存在你 Google 雲端硬碟的「亞灣工作站資料」試算表，照片存在「亞灣工作站照片」資料夾；上方入口開啟各頁面與其他系統。</span>
  <span><button id="importBtn" type="button">匯入 JSON</button> · <button id="copyBtn" type="button">複製 JSON 備份</button></span>
 </footer>
 

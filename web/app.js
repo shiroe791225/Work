@@ -1,7 +1,6 @@
 {
 // ---------- constants ----------
 const SYSTEMS=[
- {k:'待辦事項',n:'待辦看板',d:'待辦、到期提醒、重複工作',u:'https://claude.ai/artifact/4Y2XLz1wDKBREGNXAQW8sg'},
  {k:'現場回報',n:'亞灣施工進度板',d:'自主查驗、工序勾選、基座進度',u:'https://claude.ai/artifact/4Vz7YWmRAhZQnZVCGdiAkw'},
  {k:'工作排程',n:'工作期限總表與行事曆',d:'期限總表、行事曆排程',u:'https://claude.ai/artifact/ANXW7idgeEs4vznC5FLmMW'}
 ];
@@ -308,7 +307,7 @@ function sortSched(a,b){
  return (a.created||0)-(b.created||0);
 }
 // Long lists show their first few entries; the rest open with a button, so the page stays short.
-const CAP={sched:8,notes:8,files:5},more={sched:false,notes:false,files:false};
+const CAP={sched:8,notes:8,files:5,tdy:8},more={sched:false,notes:false,files:false,tdy:false};
 const capped=(k,a)=>more[k]||a.length<=CAP[k]+2?a:a.slice(0,CAP[k]);
 const moreBtn=(k,n,tag)=>n>CAP[k]+2?`<${tag} class="morew"><button type="button" class="more" data-more="${k}" aria-expanded="${more[k]}">${more[k]?`收合，只顯示前 ${CAP[k]} 項`:`顯示全部 ${n} 項（還有 ${n-CAP[k]} 項）`}</button></${tag}>`:'';
 function render(){
@@ -331,16 +330,22 @@ function render(){
   +S.links.slice().sort((a,b)=>(a.created||0)-(b.created||0)).map(l=>`<div class="tile own">${okUrl(l.url)?`<a href="${esc(l.url)}" target="_blank" rel="noopener" style="text-decoration:none;display:flex;flex-direction:column;gap:4px;flex:1"><span class="k">自訂入口</span><span class="n">${esc(l.name)}</span><span class="d">${esc(l.desc||'')}</span><span class="go">開啟 →</span></a>`:`<span class="n">${esc(l.name)}</span><span class="d">網址無效</span>`}<button class="x" data-ed="links" data-id="${esc(l.id)}" type="button" aria-label="編輯 ${esc(l.name)}">編輯</button></div>`).join('')
   +`<button class="tile add" data-add="links" type="button">＋ 加入其他網頁入口</button>`;
 
- const st=S.stats.slice().sort((a,b)=>(a.created||0)-(b.created||0));
- $('#stats').innerHTML=st.length?st.map(x=>{
-  const t=num(x.total),dn=num(x.done),p=t?Math.min(100,Math.round(dn/t*100)):0;
-  return `<div class="st ${t&&dn>=t?'full':''}">
-   <div class="r1"><button class="nm" data-ed="stats" data-id="${esc(x.id)}" type="button">${esc(x.name)}</button><span class="v">${dn}<small> / ${t||'—'} ${esc(x.unit||'')}</small></span></div>
-   <div class="bar"><i style="width:${p}%"></i></div>
-   <div class="r2"><span>${t?p+'%':'未設總數'}${x.memo?' · '+esc(x.memo):''}</span><span class="pm"><button data-pm="-1" data-id="${esc(x.id)}" type="button" aria-label="${esc(x.name)} 減一">−</button><button data-pm="1" data-id="${esc(x.id)}" type="button" aria-label="${esc(x.name)} 加一">＋</button></span></div>
-  </div>`}).join(''):'<p class="empty">尚無統計項目。例如：腳踏車基座 0 / 14 座、透水混凝土工序 2 / 7。</p>';
- const fulls=st.filter(x=>num(x.total)&&num(x.done)>=num(x.total)).length;
- $('#stSum').textContent=st.length?`${fulls} / ${st.length} 項完成`:'';
+ // 今日任務 (the home column that used to hold 現況統計): open project tasks that are overdue,
+ // due today, or planned to run today (start ≤ today ≤ end; a task with only a start date runs that day).
+ const tdy=S.tasks.filter(x=>!tDone(x)).map(x=>{
+  const s=x.start||'',e=x.end||x.start||'';
+  const r=x.due&&x.due<td?0:x.due===td?1:s&&s<=td&&td<=e?2:-1;
+  return {x,r};
+ }).filter(o=>o.r>=0).sort((a,b)=>a.r-b.r||((a.x.due||'9999')<(b.x.due||'9999')?-1:(a.x.due||'9999')>(b.x.due||'9999')?1:0)||sortTask(a.x,b.x));
+ const tdyLate=tdy.filter(o=>o.r===0).length;
+ $('#stats').innerHTML=tdy.length?capped('tdy',tdy).map(({x,r})=>{
+  const tag=r===0?`<span class="due late">逾期 ${-diff(x.due,td)} 天（截止 ${dShort(x.due)}）</span>`:r===1?`<span class="due today">今天截止</span>`:`<span class="due">執行中 ${esc(dShort(x.start))}${x.end&&x.end!==x.start?' → '+esc(dShort(x.end)):''}</span>`;
+  return `<div class="tdy">
+   <div class="r1"><button class="tt" data-ed="tasks" data-id="${esc(x.id)}" type="button">${esc(x.title)}</button><select class="tst s${stIdx(x.status)}" data-tst="${esc(x.id)}" aria-label="任務狀態：${esc(x.title)}">${[...new Set([...TSTAT,x.status||'待處理'])].map(s=>`<option ${s===(x.status||'待處理')?'selected':''}>${esc(s)}</option>`).join('')}</select></div>
+   <div class="mt">${tag}${r!==1&&x.due&&r!==0?`<span>截止 ${esc(dShort(x.due))}</span>`:''}${x.proj?`<span>${esc(x.proj)}</span>`:''}${x.people?`<span>${esc(x.people)}</span>`:''}</div>
+  </div>`}).join('')+moreBtn('tdy',tdy.length,'div'):`<p class="empty">${S.tasks.length?'今天沒有要執行或到期的專案任務。':'尚無專案任務。按下方「＋ 新增今日任務」，或到「專案任務」頁新增。'}</p>`;
+ $('#stSum').textContent=tdy.length?`${tdy.length} 項${tdyLate?` · 逾期 ${tdyLate}`:''}`:'';
+ $('#nSt').textContent=tdy.length?String(tdy.length):'';
 
  for(const b of $('#views').children)b.setAttribute('aria-pressed',b.dataset.v===view);
  const all=S.sched.slice().sort(sortSched);
@@ -369,13 +374,11 @@ function render(){
  $('#notes').innerHTML=ntShown.length?capped('notes',ntShown).map(x=>`<div class="nt ${x.pin?'pin':''}">${nfilter==='all'&&ncatById(x.cat)?`<span class="ntag">${esc(ncatById(x.cat).name)}</span>`:''}<button class="tt" data-ed="notes" data-id="${esc(x.id)}" type="button">${esc(x.title)}</button>${x.body?`<p>${esc(x.body)}</p>`:''}${okUrl(x.url)?`<a href="${esc(x.url)}" target="_blank" rel="noopener">參考連結 →</a>`:''}</div>`).join('')+moreBtn('notes',ntShown.length,'div'):nt.length?'<p class="empty">這個分類還沒有備註。</p>':'<p class="empty">尚無備註。可記規範條文、聯絡窗口、會議結論或圖說版次。</p>';
  $('#ntSum').textContent=nt.length?nt.length+' 則':'';
 
- const lowest=st.filter(x=>num(x.total)&&num(x.done)<num(x.total)).sort((a,b)=>num(a.done)/num(a.total)-num(b.done)/num(b.total))[0];
  const parts=[];
  if(late)parts.push(`<strong>${late} 件記錄已逾期</strong>`);
  if(dueT)parts.push(`今天有 ${dueT} 件事項`);
  if(!late&&!dueT&&open.length)parts.push(`未完成記錄 ${open.length} 件，今天無到期`);
  const tLate=S.tasks.filter(x=>x.status!=='已完成'&&x.due&&x.due<td).length;if(tLate)parts.push(`<strong>專案任務逾期 ${tLate} 件</strong>`);
- if(lowest)parts.push(`進度最落後：${esc(lowest.name)}（${num(lowest.done)} / ${num(lowest.total)}）`);
  $('#lead').innerHTML=parts.length?parts.join('；')+'。':'從上方入口進入各系統，或在下方記錄現況、當下記錄與備註。';
 
  renderTasks();
@@ -455,6 +458,7 @@ document.addEventListener('click',e=>{
  const b=e.target.closest('[data-tby]');if(b){tby=b.dataset.tby;lsSet(LS+'.tby',tby);topen.clear();tmore.clear();renderTasks();return}
  const g=e.target.closest('[data-tg]');if(g){const k=g.dataset.tg;topen.set(k,g.getAttribute('aria-expanded')!=='true');renderTasks();[...document.querySelectorAll('[data-tg]')].find(x=>x.dataset.tg===k)?.focus();return}
  const m=e.target.closest('[data-tmore]');if(m){const k=m.dataset.tmore;if(tmore.has(k))tmore.delete(k);else tmore.add(k);renderTasks();return}
+ if(e.target.closest('[data-ttoday]')){tpreset={start:today()};openDlg('tasks');return}
  const a=e.target.closest('[data-tadd]');if(a){const k=a.dataset.tadd;tpreset=tby==='people'?(k===NOP?{}:{people:k}):tby==='proj'?(k===NOPJ?{}:{proj:k}):{status:k};openDlg('tasks');return}
 });
 document.addEventListener('change',e=>{
@@ -1032,7 +1036,7 @@ document.addEventListener('click',e=>{
  const a=e.target.closest('[data-add]');if(a)return openDlg(a.dataset.add);
  const ed=e.target.closest('[data-ed]');if(ed){const it=S[ed.dataset.ed].find(x=>x.id===ed.dataset.id);if(it)openDlg(ed.dataset.ed,it);return}
  const ar=e.target.closest('[data-arc]');if(ar)return openArc(ar.dataset.arc);
- const mo=e.target.closest('[data-more]');if(mo){const k=mo.dataset.more;more[k]=!more[k];render();if(!more[k])document.getElementById(k==='sched'?'sec-sc':k==='notes'?'sec-nt':'files').scrollIntoView({block:'start'});return}
+ const mo=e.target.closest('[data-more]');if(mo){const k=mo.dataset.more;more[k]=!more[k];render();if(!more[k])document.getElementById(k==='sched'?'sec-sc':k==='notes'?'sec-nt':k==='tdy'?'sec-st':'files').scrollIntoView({block:'start'});return}
  const nf=e.target.closest('[data-nf]');if(nf){nfilter=nf.dataset.nf;more.notes=false;lsSet(LS+'.nf',nfilter);render();return}
  if(e.target.closest('[data-pmore]')){plimit+=PSTEP;render();return}
  const pc=e.target.closest('[data-pc]');if(pc){pcat=pc.dataset.pc;plimit=PSTEP;lsSet(LS+'.pcat',pcat);phMsg('');render();return}
