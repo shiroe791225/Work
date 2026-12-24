@@ -15,12 +15,11 @@ const KINDS={
  tasks:{t:'專案任務',f:[['title','任務名稱','text',1],['proj','所屬專案','list'],['start','預計執行日期（開始）','date'],['end','預計執行日期（結束，可空白）','date'],['due','截止（交件）日期','date'],['people','負責人','people'],['status','任務狀態','opts'],['prio','優先級','opts'],['memo','備註','textarea']]},
  zones:{t:'分區',f:[['name','分區名稱','text',1],['order','排序（數字小的排前面）','number']]},
  works:{t:'工項',f:[['name','工項名稱','text',1],['zone','分區','select'],['pct','進度（%，0～100）','number'],['order','排序（數字小的排前面）','number'],['memo','備註','textarea']]},
- checks:{t:'施工備註',f:[['date','日期','date',1],['work','工項','list',1],['item','項目','list',1],['zone','分區','select'],['done','已完成','check'],['memo','備註','textarea']]},
  labor:{t:'點工紀錄',f:[['date','日期','date',1],['trade','工種','list',1],['qty','人數（工，可填 0.5）','number',1],['ot','加班時數（每人）','number'],['task','工作內容 / 地點','textarea'],['party','需求 / 扣款對象','people'],['memo','備註','text']]}
 };
-const LIST=['stats','sched','notes','ncats','links','pcats','photos','labor','files','tasks','zones','works','checks'];
+const LIST=['stats','sched','notes','ncats','links','pcats','photos','labor','files','tasks','zones','works'];
 // Sheet layout: one tab per kind, header row = Chinese labels, one item per row.
-const TAB={stats:'現況統計',sched:'事項排程',notes:'參考備註',ncats:'備註分類',links:'入口連結',pcats:'照片分類',photos:'現場照片',labor:'點工紀錄',files:'檔案位置',tasks:'專案任務',zones:'進度分區',works:'進度工項',checks:'施工備註',cfg:'設定',sync:'同步'};
+const TAB={stats:'現況統計',sched:'事項排程',notes:'參考備註',ncats:'備註分類',links:'入口連結',pcats:'照片分類',photos:'現場照片',labor:'點工紀錄',files:'檔案位置',tasks:'專案任務',zones:'進度分區',works:'進度工項',cfg:'設定',sync:'同步'};
 const COLS={
  stats:[['id','ID'],['name','項目名稱'],['done','已完成'],['total','總數'],['unit','單位'],['memo','說明'],['created','建立時間'],['updated','更新時間']],
  sched:[['id','ID'],['title','事項'],['date','日期'],['who','負責/地點'],['memo','備註'],['done','已完成'],['created','建立時間'],['updated','更新時間'],['time','時間']],
@@ -33,15 +32,14 @@ const COLS={
  tasks:[['id','ID'],['proj','所屬專案'],['title','任務名稱'],['start','預計開始'],['end','預計結束'],['due','截止日期'],['prio','優先級'],['people','負責人'],['status','任務狀態'],['memo','備註'],['created','建立時間'],['updated','更新時間']],
  zones:[['id','ID'],['name','分區名稱'],['order','排序'],['created','建立時間'],['updated','更新時間']],
  works:[['id','ID'],['zoneName','分區'],['name','工項'],['pct','進度(%)'],['order','排序'],['memo','備註'],['zone','分區ID'],['created','建立時間'],['updated','更新時間']],
- checks:[['id','ID'],['date','日期'],['zoneName','分區'],['work','工項'],['item','項目'],['done','已完成'],['memo','備註'],['zone','分區ID'],['created','建立時間'],['updated','更新時間']],
  labor:[['id','ID'],['date','日期'],['trade','工種'],['qty','人數(工)'],['ot','加班時數(每人)'],['task','工作內容/地點'],['party','需求/扣款對象'],['memo','備註'],['created','建立時間'],['updated','更新時間']]
 };
-const BOOL={sched:['done'],notes:['pin'],checks:['done']},NUM={stats:['done','total'],ncats:['order'],pcats:['order'],photos:['size','archAt','dl'],labor:['qty','ot'],zones:['order'],works:['pct','order']};
+const BOOL={sched:['done'],notes:['pin']},NUM={stats:['done','total'],ncats:['order'],pcats:['order'],photos:['size','archAt','dl'],labor:['qty','ot'],zones:['order'],works:['pct','order']};
 const DEF_TRADES=['點工','粗工','打石工','泥作','洗孔'],DEF_PARTIES=['永青','扣景觀','扣泥作','扣石材','扣水電'];
 const DEF_FTYPES=['數量計算表','估驗請款','圖說','規範 / 型錄','會議紀錄'];
 const DEF_NCATS=['水電工程','請款備註'];
 const TSTAT=['待處理','進行中','完成待審','延遲','已完成'],OPTS={status:TSTAT,prio:['','高','中','低']};
-const DATEF={sched:['date'],labor:['date'],tasks:['start','end','due'],checks:['date']};
+const DATEF={sched:['date'],labor:['date'],tasks:['start','end','due']};
 const splitP=v=>[...new Set(String(v||'').split(/[、,，;；/\n]+/).map(s=>s.trim()).filter(Boolean))];
 // 施工進度板 defaults: fixed ids, so every device starts from the same rows
 const DEF_ZONES=['景觀北側','景觀中庭','景觀東側','景觀西側'];
@@ -87,7 +85,7 @@ const defCats=()=>DEF_CATS.map((name,i)=>({id:'pc'+(i+1),name,order:i+1,folder:'
 const defNcats=()=>DEF_NCATS.map((name,i)=>({id:'nc'+(i+1),name,order:i+1,created:i+1,updated:i+1}));
 const defZones=()=>DEF_ZONES.map((name,i)=>({id:'z'+(i+1),name,order:i+1,created:i+1,updated:i+1}));
 const defWorks=()=>DEF_WORKS.map(([z,name],i)=>({id:'w'+(i+1),zone:'z'+z,name,pct:0,order:i+1,memo:'',created:i+1,updated:i+1}));
-let S={stats:[],sched:[],notes:[],ncats:defNcats(),links:[],pcats:defCats(),photos:[],labor:[],files:[],tasks:[],zones:defZones(),works:defWorks(),checks:[],cfg:{title:'亞灣工作站'}};
+let S={stats:[],sched:[],notes:[],ncats:defNcats(),links:[],pcats:defCats(),photos:[],labor:[],files:[],tasks:[],zones:defZones(),works:defWorks(),cfg:{title:'亞灣工作站'}};
 let view='open',editing=null,lastDel=null,nfilter='all';
 let token=null,tokenExp=0,tokenClient=null,sid=null,online=false;
 const dirty=new Set();
@@ -97,7 +95,7 @@ let flushing=false,flushTimer=null,loading=false;
 
 const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
 const lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
-try{const v=JSON.parse(lsGet(LS)||'null');if(v&&typeof v==='object'){for(const k of Object.keys(S))if(v[k])S[k]=v[k];(v.dirty||[]).forEach(k=>dirty.add(k));if(v.gone&&typeof v.gone==='object')gone=v.gone;if(v.seen&&typeof v.seen==='object')seen=v.seen;if(v.syncAt&&typeof v.syncAt==='object')syncAt=v.syncAt}}catch(e){}
+try{const v=JSON.parse(lsGet(LS)||'null');if(v&&typeof v==='object'){for(const k of Object.keys(S))if(v[k])S[k]=v[k];(v.dirty||[]).filter(k=>k==='cfg'||LIST.includes(k)).forEach(k=>dirty.add(k));if(v.gone&&typeof v.gone==='object')gone=v.gone;if(v.seen&&typeof v.seen==='object')seen=v.seen;if(v.syncAt&&typeof v.syncAt==='object')syncAt=v.syncAt}}catch(e){}
 view=lsGet(LS+'.view')||view;
 nfilter=lsGet(LS+'.nf')||nfilter;
 sid=lsGet(LS+'.sid');
@@ -222,7 +220,7 @@ function merge(k,rows){
  }
 }
 let raced=0; // rewrites in a row after another device wrote over a save
-const SYNC_KEYS=['stats','sched','notes','ncats','links','pcats','photos','labor','files','cfg','tasks','zones','works','checks']; // fixed rows in 同步, so adding a tab never moves another tab's row
+const SYNC_KEYS=['stats','sched','notes','ncats','links','pcats','photos','labor','files','cfg','tasks','zones','works','checks']; // fixed rows in 同步, so adding a tab never moves another tab's row ('checks' was the removed 施工備註; its row stays so the others keep their place)
 const syncRow=k=>SYNC_KEYS.indexOf(k)+2;
 const syncRange=`'${TAB.sync}'!A1:B${SYNC_KEYS.length+1}`;
 // One write per save: each tab is overwritten in place and its leftover rows blanked in the same
@@ -335,8 +333,7 @@ function render(){
  const tOpen=S.tasks.filter(x=>x.status!=='已完成'),tHot=tOpen.filter(x=>x.due&&x.due<=td).length;
  const mon=td.slice(0,7),lq=S.labor.filter(x=>(x.date||'').slice(0,7)===mon).reduce((s,x)=>s+num(x.qty),0),pNew=S.photos.filter(p=>!p.arch&&p.file&&!num(p.dl)).length;
  const pgTile=(p,d,c,hot)=>`<a class="tile pg" href="/${p}" data-go="${p}"><span class="k">工作站頁面</span><span class="n">${PAGES[p]}</span><span class="c${hot?' hot':''}">${c}</span><span class="d">${d}</span><span class="go">前往 →</span></a>`;
- const ckT=S.checks.filter(x=>x.date===td),ckD=ckT.filter(x=>x.done).length;
- $('#launch').innerHTML=pgTile('progress','分區工項進度、每日施工備註',ckT.length?`今日備註 ${ckD}/${ckT.length}`:`工項 ${liveWorks().length} · 平均 ${avgPct(liveWorks())}%`,ckT.length&&ckD<ckT.length)
+ $('#launch').innerHTML=pgTile('progress','各分區工項與完成進度',`工項 ${liveWorks().length} · 平均 ${avgPct(liveWorks())}%`)
   +pgTile('tasks','依負責人、專案、狀態追蹤',tOpen.length?`未完成 ${tOpen.length}${tHot?` · 到期 ${tHot}`:''}`:'尚無任務',tHot)
   +pgTile('labor','每日工種、人數、扣款對象',`本月 ${Math.round(lq*100)/100} 工`)
   +pgTile('files','xlsx 存放資料夾與完整路徑',`${S.files.length} 筆`)
@@ -394,7 +391,6 @@ function render(){
  if(dueT)parts.push(`今天有 ${dueT} 件事項`);
  if(!late&&!dueT&&open.length)parts.push(`未完成記錄 ${open.length} 件，今天無到期`);
  const tLate=S.tasks.filter(x=>x.status!=='已完成'&&x.due&&x.due<td).length;if(tLate)parts.push(`<strong>專案任務逾期 ${tLate} 件</strong>`);
- if(ckT.length>ckD)parts.push(`今日施工備註未完成 ${ckT.length-ckD} 項`);
  $('#lead').innerHTML=parts.length?parts.join('；')+'。':'從上方入口進入各系統，或在下方記錄現況、當下記錄與備註。';
 
  renderProgress();
@@ -406,65 +402,29 @@ function render(){
 }
 
 // ---------- 施工進度板 ----------
-// A: 施工備註, a day's checklist of 工項 + 備註項目 (free to add); B, C, D…: one card per 分區 with its
-// 工項 and their progress in %. The top tiles show today's self-check completion and the overall progress.
-let chkDate=today();
+// One card per 分區 (A, B, C…) with its 工項 and their progress in %; the top tiles show the overall and per-分區 progress.
 const sortedZones=()=>S.zones.slice().sort((a,b)=>(num(a.order)-num(b.order))||((a.created||0)-(b.created||0)));
 const zoneById=id=>S.zones.find(z=>z.id===id);
 const liveWorks=()=>S.works.filter(w=>zoneById(w.zone)); // a 工項 whose 分區 was removed (e.g. in the sheet) is not shown or counted
-const zLetter=i=>i<25?String.fromCharCode(66+i):'#'; // A is 施工備註
+const zLetter=i=>i<25?String.fromCharCode(65+i):'#';
 const pctOf=w=>Math.min(100,num(w.pct));
 const avgPct=a=>a.length?Math.round(a.reduce((s,w)=>s+pctOf(w),0)/a.length):0;
 const sortWork=(a,b)=>(num(a.order)-num(b.order))||((a.created||0)-(b.created||0));
-const addDay=(d,n)=>{const x=parse(d);x.setDate(x.getDate()+n);return fmt(x)};
 function renderProgress(){
  const td=today(),zs=sortedZones(),zi=new Map(zs.map((z,i)=>[z.id,i]));
- const zTag=id=>{const z=zoneById(id);return z?`${zLetter(zi.get(id))} ${z.name}`:''};
- const tday=S.checks.filter(x=>x.date===td),tDn=tday.filter(x=>x.done).length,tp=tday.length?Math.round(tDn/tday.length*100):0;
- const old=S.checks.filter(x=>!x.done&&x.date&&x.date<td).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.created||0)-(b.created||0));
  const ws=liveWorks(),w100=ws.filter(w=>pctOf(w)>=100).length,ap=avgPct(ws);
  $('#pgSum').textContent=`${zs.length} 分區 · ${ws.length} 工項`;
- $('#nPg').textContent=tday.length>tDn?String(tday.length-tDn):'';
  const bar=p=>`<span class="pbar" aria-hidden="true"><i style="width:${p}%"></i></span>`;
- $('#pgTiles').innerHTML=`<div class="ptile${tday.length&&tDn<tday.length?' hot':''}"><span class="k">今日備註完成度</span><span class="v">${tday.length?tp+'%':'—'}</span>${tday.length?bar(tp):''}<span class="d">${tday.length?`已完成 ${tDn} / ${tday.length} 項`:'今天還沒有備註項目'}</span></div>`
-  +`<div class="ptile"><span class="k">整體工項進度（平均）</span><span class="v">${ws.length?ap+'%':'—'}</span>${ws.length?bar(ap):''}<span class="d">${ws.length?`完成 ${w100} / ${ws.length} 項`:'尚無工項'}</span></div>`
-  +`<div class="ptile${old.length?' hot':''}"><span class="k">之前未完成的備註</span><span class="v">${old.length}<small> 項</small></span><span class="d">${old.length?`最早 ${dShort(old[0].date)}　<button type="button" class="lk" data-cgo="${esc(old[0].date)}">前往該日</button>`:'都完成了'}</span></div>`
+ $('#pgTiles').innerHTML=`<div class="ptile"><span class="k">整體工項進度（平均）</span><span class="v">${ws.length?ap+'%':'—'}</span>${ws.length?bar(ap):''}<span class="d">${ws.length?`完成 ${w100} / ${ws.length} 項`:'尚無工項'}</span></div>`
   +`<div class="ptile"><span class="k">各分區進度</span><ul class="pzl">${zs.map((z,i)=>{const it=ws.filter(w=>w.zone===z.id);return `<li><span>${zLetter(i)} ${esc(z.name)}</span><b>${it.length?avgPct(it)+'%':'—'}</b></li>`}).join('')||'<li>尚無分區</li>'}</ul></div>`;
- // A 施工備註
- const d=chkDate,isT=d===td;
- $('#cDate').textContent=`${d.replace(/-/g,'/')}（${WD[parse(d).getDay()]}）${isT?' 今天':''}`;
- $('#cToday').hidden=isT;
- const prev=S.checks.filter(x=>x.date&&x.date<d).reduce((m,x)=>x.date>m?x.date:m,'');
- $('#cCopy').disabled=!prev;$('#cCopy').title=prev?`複製 ${prev} 的備註項目到這一天（全部設為未完成）`:'沒有更早的備註紀錄';
- const zo=x=>zi.has(x.zone)?zi.get(x.zone):999;
- const rows=S.checks.filter(x=>x.date===d).sort((a,b)=>zo(a)-zo(b)||String(a.work||'').localeCompare(String(b.work||''),'zh-Hant')||(a.created||0)-(b.created||0));
- const dn=rows.filter(x=>x.done).length;
- $('#ckSum').textContent=rows.length?`${dn} / ${rows.length} 完成`:'';
- const row=(x,showDate)=>`<li class="ckr${x.done?' done':''}"><button class="ck" data-ckc="${esc(x.id)}" type="button" aria-label="${x.done?'標為未完成':'標為完成'}：${esc(x.work)} ${esc(x.item)}"></button><button class="ckb tt" data-ed="checks" data-id="${esc(x.id)}" type="button"><span class="cw">${showDate?`<small class="cdt">${esc(dShort(x.date))}</small> `:''}${esc(x.work)}</span><span class="ci">${esc(x.item)}</span><span class="cz">${esc(zTag(x.zone))}</span><span class="cm">${esc(x.memo||'')}</span></button></li>`;
- const head=`<li class="ckh" aria-hidden="true"><span>完成</span><span>工項</span><span>項目</span><span>分區</span><span>備註</span></li>`;
- const olds=isT?old.slice(0,10):[];
- $('#ckList').innerHTML=(rows.length?head+rows.map(x=>row(x,false)).join(''):`<li class="empty">${isT?'今天':esc(d)}沒有備註項目。按「＋ 新增施工備註」${prev?'，或「帶入前一次的項目」複製上一次的清單':''}。</li>`)
-  +(olds.length?`<li class="ckold">之前未完成（${old.length} 項${old.length>10?'，顯示最早 10 項':''}）</li>`+olds.map(x=>row(x,true)).join(''):'');
- // B, C, D… 分區
+ // A, B, C… 分區
  const card=(letter,z,items)=>`<div class="zc"><div class="zh"><b class="zl">${letter}</b>${z?`<button class="tt" type="button" data-ed="zones" data-id="${esc(z.id)}" aria-label="改名或刪除分區 ${esc(z.name)}">${esc(z.name)}</button>`:'<span>未指定分區</span>'}<span class="zp">${items.length?avgPct(items)+'%':''}</span></div>${items.length?`<ol class="wl">${items.map(w=>{const p=pctOf(w);return `<li class="${p>=100?'wdone':''}"><button class="tt" type="button" data-ed="works" data-id="${esc(w.id)}">${esc(w.name)}</button><span class="wrow">${bar(p)}<span class="wp">${p}%</span><span class="pm"><button type="button" data-wp="-10" data-id="${esc(w.id)}" aria-label="${esc(w.name)} 進度減 10%">−</button><button type="button" data-wp="10" data-id="${esc(w.id)}" aria-label="${esc(w.name)} 進度加 10%">＋</button></span></span>${w.memo?`<span class="wm">${esc(w.memo)}</span>`:''}</li>`}).join('')}</ol>`:'<p class="empty">尚無工項。</p>'}${z?`<button class="addb" type="button" data-wadd="${esc(z.id)}">＋ 新增工項</button>`:''}</div>`;
  $('#zGrid').innerHTML=zs.map((z,i)=>card(zLetter(i),z,ws.filter(w=>w.zone===z.id).sort(sortWork))).join('')
   +`<button class="zadd" type="button" data-add="zones">＋ 新增分區</button>`;
 }
 document.addEventListener('click',e=>{
- const c=e.target.closest('[data-ckc]');if(c){const it=S.checks.find(x=>x.id===c.dataset.ckc);if(!it)return;S.checks=S.checks.map(x=>x.id===it.id?{...x,done:!x.done,updated:Date.now()}:x);mark('checks');render();document.querySelector(`[data-ckc="${CSS.escape(it.id)}"]`)?.focus();return}
  const wp=e.target.closest('[data-wp]');if(wp){const it=S.works.find(x=>x.id===wp.dataset.id);if(!it)return;const v=Math.max(0,Math.min(100,pctOf(it)+Number(wp.dataset.wp)));if(v===num(it.pct))return;S.works=S.works.map(x=>x.id===it.id?{...x,pct:v,updated:Date.now()}:x);mark('works');render();document.querySelector(`[data-wp="${wp.dataset.wp}"][data-id="${CSS.escape(it.id)}"]`)?.focus();return}
  const wa=e.target.closest('[data-wadd]');if(wa){tpreset={zone:wa.dataset.wadd};openDlg('works');return}
- const cg=e.target.closest('[data-cgo]');if(cg){chkDate=cg.dataset.cgo;render();$('#sec-ck').scrollIntoView({block:'start'});return}
-});
-$('#cPrev').addEventListener('click',()=>{chkDate=addDay(chkDate,-1);render()});
-$('#cNext').addEventListener('click',()=>{chkDate=addDay(chkDate,1);render()});
-$('#cToday').addEventListener('click',()=>{chkDate=today();render()});
-$('#cCopy').addEventListener('click',()=>{
- const d=chkDate,prev=S.checks.filter(x=>x.date&&x.date<d).reduce((m,x)=>x.date>m?x.date:m,'');if(!prev)return;
- const have=new Set(S.checks.filter(x=>x.date===d).map(x=>x.work+'\u0001'+x.item));
- const now=Date.now();let n=0;
- for(const x of S.checks.filter(x=>x.date===prev))if(!have.has(x.work+'\u0001'+x.item)){S.checks.push({id:uid(),date:d,work:x.work,item:x.item,zone:x.zone||'',done:false,memo:'',created:now+n,updated:now});n++}
- if(n)mark('checks');render();toast(n?`已從 ${prev.slice(5).replace('-','/')} 帶入 ${n} 項備註項目`:'這一天已經有相同的項目',false);
 });
 
 // ---------- 專案任務 ----------
@@ -1026,13 +986,13 @@ function openDlg(kind,item){
  const v=kind==='rem'?{remindDay:remDay(),remindOn:S.cfg.remindOff!=='1'}:item||(kind==='cfg'?S.cfg:{});
  const pre=!item?{...(kind==='tasks'?{status:'待處理'}:{}),...tpreset}:{};tpreset={};
  $('#fields').innerHTML=K.f.map(([k,l,t,req])=>{
-  const val=v[k]??pre[k]??(kind==='checks'&&k==='date'&&!item?chkDate:kind==='sched'&&k==='date'&&!item?today():kind==='labor'&&k==='date'&&!item?(lastLaborDate||(today().slice(0,7)===lmonth?today():lmonth+'-01')):kind==='labor'&&k==='qty'&&!item?1:kind==='files'&&k==='type'&&!item?(ftype!=='all'&&ftype!=='未分類'?ftype:'數量計算表'):kind==='notes'&&k==='cat'&&!item&&ncatById(nfilter)?nfilter:'');
+  const val=v[k]??pre[k]??(kind==='sched'&&k==='date'&&!item?today():kind==='labor'&&k==='date'&&!item?(lastLaborDate||(today().slice(0,7)===lmonth?today():lmonth+'-01')):kind==='labor'&&k==='qty'&&!item?1:kind==='files'&&k==='type'&&!item?(ftype!=='all'&&ftype!=='未分類'?ftype:'數量計算表'):kind==='notes'&&k==='cat'&&!item&&ncatById(nfilter)?nfilter:'');
   if(t==='check')return `<label class="cb"><input type="checkbox" id="f_${k}" ${val?'checked':''}> ${l}</label>`;
   if(t==='textarea')return `<label>${l}<textarea class="f" id="f_${k}" maxlength="2000">${esc(val)}</textarea></label>`;
-  if(t==='select'){const opts=kind==='notes'?[{id:'',name:'未分類'},...sortedNcats()]:kind==='works'?sortedZones():kind==='checks'?[{id:'',name:'（不指定）'},...sortedZones()]:sortedCats();return `<label>${l}<select class="f" id="f_${k}">${opts.map(c=>`<option value="${esc(c.id)}" ${c.id===(ncatById(val)||kind!=='notes'?val:'')?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label>`}
+  if(t==='select'){const opts=kind==='notes'?[{id:'',name:'未分類'},...sortedNcats()]:kind==='works'?sortedZones():sortedCats();return `<label>${l}<select class="f" id="f_${k}">${opts.map(c=>`<option value="${esc(c.id)}" ${c.id===(ncatById(val)||kind!=='notes'?val:'')?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label>`}
   if(t==='opts')return `<label>${l}<select class="f" id="f_${k}">${[...new Set([...OPTS[k],String(val||'')])].map(x=>`<option value="${esc(x)}" ${x===String(val||'')?'selected':''}>${esc(x||'（未設定）')}</option>`).join('')}</select></label>`;
   if(t==='people'){const cur=splitP(val),isP=k==='party',ps=[...new Set([...(isP?allParties():allPeople()),...cur])];return `<fieldset class="pp"><legend>${l}（可複選）</legend>${ps.map(p=>`<label class="cb"><input type="checkbox" name="f_pp" value="${esc(p)}" ${cur.includes(p)?'checked':''}> ${esc(p)}</label>`).join('')}<input class="f" id="f_${k}" maxlength="200" placeholder="${isP?'其他對象：輸入名稱，多個用「、」分隔':(ps.length?'其他人：':'')+'輸入姓名，多人用「、」分隔'}" autocomplete="off"></fieldset>`}
-  if(t==='list'){const base=k==='trade'?DEF_TRADES:k==='type'?DEF_FTYPES:k==='work'?liveWorks().map(w=>w.name):k==='proj'||k==='item'?[]:DEF_PARTIES,src=k==='type'?S.files:k==='proj'?S.tasks:k==='work'||k==='item'?S.checks:S.labor;const seen=[...new Set([...base,...src.map(x=>x[k]).filter(Boolean)])];return `<label>${l}<input class="f" id="f_${k}" list="dl_${k}" ${req?'required':''} maxlength="100" value="${esc(val)}" autocomplete="off"><datalist id="dl_${k}">${seen.map(x=>`<option value="${esc(x)}">`).join('')}</datalist></label>`}
+  if(t==='list'){const base=k==='trade'?DEF_TRADES:k==='type'?DEF_FTYPES:k==='proj'?[]:DEF_PARTIES,src=k==='type'?S.files:k==='proj'?S.tasks:S.labor;const seen=[...new Set([...base,...src.map(x=>x[k]).filter(Boolean)])];return `<label>${l}<input class="f" id="f_${k}" list="dl_${k}" ${req?'required':''} maxlength="100" value="${esc(val)}" autocomplete="off"><datalist id="dl_${k}">${seen.map(x=>`<option value="${esc(x)}">`).join('')}</datalist></label>`}
   if(t==='datetime')return `<label>${l}<input class="f" id="f_${k}" type="datetime-local" ${req?'required':''} value="${esc(dtIn(val))}"></label>`;
   return `<label>${l}<input class="f" id="f_${k}" type="${t==='number'?'number':t==='date'?'date':t==='time'?'time':t==='url'?'url':'text'}" ${t==='number'?'min="0" step="any" inputmode="decimal"':''} ${req?'required':''} maxlength="300" value="${esc(val)}" autocomplete="off"></label>`;
  }).join('')+(kind==='photos'&&item&&!item.arch?`<a href="https://drive.google.com/file/d/${encodeURIComponent(item.file)}/view" target="_blank" rel="noopener" style="color:var(--brick);font-weight:600">在雲端硬碟開啟原圖 →</a>`:'');
@@ -1061,8 +1021,7 @@ $('#frm').addEventListener('submit',e=>{
  mark(kind);
  if(kind==='pcats'){if(!item)pcat=n.id,lsSet(LS+'.pcat',pcat);else if(item.name!==n.name){mark('photos');renameFolder(n)}}
  if(kind==='tasks')showTask(n);
- if(kind==='zones'&&item&&item.name!==n.name){mark('works');mark('checks')}
- if(kind==='checks'&&n.date)chkDate=n.date;
+ if(kind==='zones'&&item&&item.name!==n.name)mark('works')
  if(kind==='labor'){lastLaborDate=n.date;if(n.date&&n.date.slice(0,7)!==lmonth){lmonth=n.date.slice(0,7);lsSet(LS+'.lm',lmonth);lopen.clear();lall=false}if(n.date)showLaborDay(n.date)}
  if(kind==='ncats'){if(!item){nfilter=n.id;lsSet(LS+'.nf',nfilter)}else if(item.name!==n.name)mark('notes')}
  if(kind==='photos'&&item&&item.cat!==n.cat&&!n.arch){const to=catById(n.cat);if(to)movePhoto(n,catById(item.cat),to)}
@@ -1078,7 +1037,7 @@ $('#delBtn').addEventListener('click',()=>{
  if(kind==='ncats'){const now=Date.now();S.notes=S.notes.map(x=>x.cat===item.id?(moved.push(x.id),{...x,cat:'',updated:now}):x);if(moved.length)mark('notes')}
  S[kind]=S[kind].filter(x=>x.id!==item.id);markGone(kind,item.id);mark(kind);lastDel={kind,item,moved};
  if(kind==='photos')trashFiles(item,true);
- render();toast(kind==='photos'?'已刪除照片（雲端硬碟檔案移到垃圾桶）':kind==='labor'?`已刪除 ${item.date} ${item.trade}×${fq(item.qty)}`:kind==='files'?`已刪除「${item.name}」的位置紀錄`:kind==='checks'?`已刪除備註「${item.work} ${item.item}」`:'已刪除「'+(item.name||item.title)+'」'+(moved.length?`，${moved.length} 則備註改為未分類`:''),true);
+ render();toast(kind==='photos'?'已刪除照片（雲端硬碟檔案移到垃圾桶）':kind==='labor'?`已刪除 ${item.date} ${item.trade}×${fq(item.qty)}`:kind==='files'?`已刪除「${item.name}」的位置紀錄`:'已刪除「'+(item.name||item.title)+'」'+(moved.length?`，${moved.length} 則備註改為未分類`:''),true);
 });
 
 // ---------- import ----------
@@ -1135,7 +1094,7 @@ document.addEventListener('click',e=>{
 });
 $('#views').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;view=b.dataset.v;more.sched=false;lsSet(LS+'.view',view);render()});
 $('#renameBtn').addEventListener('click',()=>openDlg('cfg',S.cfg));
-$('#copyBtn').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(JSON.stringify({stats:S.stats,sched:S.sched,notes:S.notes,ncats:S.ncats,links:S.links,pcats:S.pcats,photos:S.photos,labor:S.labor,files:S.files,tasks:S.tasks,zones:S.zones,works:S.works,checks:S.checks,cfg:{title:S.cfg.title}},null,1));toast('已複製 JSON 備份',false)}catch(_){toast('無法存取剪貼簿',false)}});
+$('#copyBtn').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(JSON.stringify({stats:S.stats,sched:S.sched,notes:S.notes,ncats:S.ncats,links:S.links,pcats:S.pcats,photos:S.photos,labor:S.labor,files:S.files,tasks:S.tasks,zones:S.zones,works:S.works,cfg:{title:S.cfg.title}},null,1));toast('已複製 JSON 備份',false)}catch(_){toast('無法存取剪貼簿',false)}});
 
 // pick up edits made directly in the spreadsheet or on another device
 setInterval(()=>{if(document.visibilityState==='visible'&&authed()&&!dlg.open&&!imp.open&&!dirty.size&&!uploading)load();else if(!dlg.open)render()},60000);
