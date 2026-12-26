@@ -228,6 +228,35 @@ span.tst{display:inline-block}
  .tr .tst{margin-left:auto}
 }
 
+/* 記事 (Keep style) */
+.memo{padding:0 18px 22px}
+.memo .pact{flex:1 1 420px;justify-content:flex-end}
+.mnew{display:flex;gap:8px;align-items:flex-end;max-width:640px;margin:4px auto 14px;border:1px solid var(--line);background:var(--panel);box-shadow:0 1px 6px rgba(0,0,0,.12);padding:6px 8px;border-radius:8px}
+.mnew textarea{flex:1;border:0;background:none;resize:none;min-height:40px;padding:8px 6px;font-size:16px;line-height:1.45;outline-offset:0}
+.mnew .btn{min-height:40px;font-size:14px;padding:0 12px;border-radius:6px}
+#mListBtn[aria-pressed=true]{background:var(--rule);color:var(--panel);border-color:var(--rule)}
+.mhd{font-size:12.5px;font-weight:700;letter-spacing:.08em;color:var(--mute);margin:14px 0 6px}
+.mgrid{columns:240px auto;column-gap:12px}
+.mc{break-inside:avoid;display:flex;flex-direction:column;gap:6px;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:10px 12px 6px;margin:0 0 12px;overflow-wrap:anywhere}
+.mc:hover{box-shadow:0 1px 6px rgba(0,0,0,.15)}
+.mc1{background:light-dark(#fff3bf,#4a3f14)}.mc2{background:light-dark(#e2f3d9,#23402a)}.mc3{background:light-dark(#dbe9f7,#22324d)}.mc4{background:light-dark(#f9dcd6,#4d2620)}.mc5{background:light-dark(#ebe9e6,#34302c)}
+.mtt{border:0;background:none;padding:0;text-align:start;font-weight:700;font-size:16px;line-height:1.35}
+.mtx{margin:0;white-space:pre-line;font-size:15px;line-height:1.5}
+.mbd{display:grid;gap:2px}
+.mck{display:flex;gap:8px;align-items:flex-start;border:0;background:none;padding:3px 0;text-align:start;font-size:15px;line-height:1.4;min-height:32px;width:100%}
+.mbox{flex:none;width:18px;height:18px;border:2px solid var(--mute);border-radius:3px;margin-top:2px;position:relative}
+.mck.on .mbox{background:var(--mute)}
+.mck.on .mbox::after{content:"";position:absolute;left:4px;top:0;width:5px;height:10px;border:solid var(--panel);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.mck.on>span:last-child{text-decoration:line-through;color:var(--mute)}
+.mft{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center}
+.mft:empty{display:none}
+.mlab{border:0;background:rgba(0,0,0,.08);border-radius:10px;padding:1px 9px;font-size:12.5px;min-height:24px}
+.mdue{font-size:12.5px;border:1px solid var(--line);border-radius:10px;padding:0 8px}
+.mdue.late{background:var(--brick);border-color:var(--brick);color:#fff}.mdue.today{color:var(--brick);border-color:var(--brick);font-weight:700}
+.mact{display:flex;gap:2px 10px;flex-wrap:wrap;border-top:1px dashed var(--line);padding-top:2px}
+.mact button{border:0;background:none;color:var(--mute);text-decoration:underline;font-size:13px;min-height:34px;padding:0}
+.mact [aria-pressed=true]{color:var(--brick);font-weight:700}
+@media(max-width:520px){.mgrid{columns:2;column-gap:8px}.mc{padding:8px 9px 4px;margin-bottom:8px}}
 /* file locations */
 .files{padding:0 18px 22px}
 .files .pact{flex:1 1 420px;justify-content:flex-end}
@@ -293,9 +322,9 @@ button.pim{border:0;padding:0;width:100%;position:relative;cursor:pointer}
 @media(max-width:520px){.launch{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding-bottom:14px}.tile{min-height:0;padding:10px 12px 8px;border-top-width:4px}.tile .n{font-size:16px}.tile .d{display:none}.tile .go{font-size:13px}.tile.add{min-height:52px;font-size:14px}}
 [hidden]{display:none!important}
 /* pages: home shows the station board, each tool has its own page */
-html[data-page=home] main>[data-pg]:not([data-pg=home]),html[data-page=progress] main>[data-pg]:not([data-pg=progress]),html[data-page=tasks] main>[data-pg]:not([data-pg=tasks]),html[data-page=labor] main>[data-pg]:not([data-pg=labor]),html[data-page=files] main>[data-pg]:not([data-pg=files]),html[data-page=photos] main>[data-pg]:not([data-pg=photos]),
+html[data-page=home] main>[data-pg]:not([data-pg=home]),html[data-page=progress] main>[data-pg]:not([data-pg=progress]),html[data-page=tasks] main>[data-pg]:not([data-pg=tasks]),html[data-page=memo] main>[data-pg]:not([data-pg=memo]),html[data-page=labor] main>[data-pg]:not([data-pg=labor]),html[data-page=files] main>[data-pg]:not([data-pg=files]),html[data-page=photos] main>[data-pg]:not([data-pg=photos]),
 html[data-page]:not([data-page=home]) .launch,html[data-page]:not([data-page=home]) #lead,html[data-page]:not([data-page=home]) #renameBtn,html[data-page=home] .crumb,html:not([data-page]) .crumb,
-html[data-page=progress] .rwrap,html[data-page=tasks] .rwrap,html[data-page=labor] .rwrap,html[data-page=files] .rwrap,
+html[data-page=progress] .rwrap,html[data-page=tasks] .rwrap,html[data-page=memo] .rwrap,html[data-page=labor] .rwrap,html[data-page=files] .rwrap,
 html[data-page=home] .snin [data-sub],html[data-page]:not([data-page=home]) .snin [data-home]{display:none!important}
 html[data-page]:not([data-page=home]) .phead h2>span[id]{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .crumb{display:inline-flex;align-items:center;min-height:40px;font-size:14px;font-weight:600;color:var(--mute);text-decoration:none;margin-bottom:2px}
@@ -360,7 +389,7 @@ html[data-page]:not([data-page=home]) .snsep{display:none}
 <div class="wrap"><div class="gbar" id="gbar"><span id="gmsg">尚未連線 Google 雲端硬碟，資料暫存在此瀏覽器。</span><span><a id="sheetLink" href="#" target="_blank" rel="noopener" hidden>開啟資料試算表 →</a> <button class="gbtn" id="loginBtn" type="button">用 Google 登入</button></span></div></div>
 <div class="wrap rwrap"><div class="rbar" id="rbar" role="status" hidden><span id="rmsg"></span><span class="racts"><button class="gbtn" type="button" data-rem="go">現在下載</button><button class="lk" type="button" data-rem="later">明天再提醒</button><button class="lk" type="button" data-rem="skip">這個月先不用</button><button class="lk" type="button" data-rem="set">提醒設定</button></span></div></div>
 <nav class="wrap launch" id="launch" aria-label="系統入口"></nav>
-<nav class="secnav" id="secnav" aria-label="快速跳到區塊"><div class="wrap snin"><a href="/" data-go="home" data-sub>工作站首頁</a><a href="#sec-sc" data-home>記錄<small id="nSc"></small></a><a href="#sec-st" data-home>今日任務<small id="nSt"></small></a><a href="#sec-nt" data-home>備註</a><span class="snsep" aria-hidden="true"></span><a href="/progress" data-go="progress">進度</a><a href="/tasks" data-go="tasks">任務<small id="nTk"></small></a><a href="/labor" data-go="labor">點工</a><a href="/files" data-go="files">檔案</a><a href="/photos" data-go="photos">照片</a><button type="button" id="toTop">↑ 頂端</button></div></nav>
+<nav class="secnav" id="secnav" aria-label="快速跳到區塊"><div class="wrap snin"><a href="/" data-go="home" data-sub>工作站首頁</a><a href="#sec-sc" data-home>記錄<small id="nSc"></small></a><a href="#sec-st" data-home>今日任務<small id="nSt"></small></a><a href="#sec-nt" data-home>備註</a><span class="snsep" aria-hidden="true"></span><a href="/progress" data-go="progress">進度</a><a href="/tasks" data-go="tasks">任務<small id="nTk"></small></a><a href="/memo" data-go="memo">記事<small id="nMm"></small></a><a href="/labor" data-go="labor">點工</a><a href="/files" data-go="files">檔案</a><a href="/photos" data-go="photos">照片</a><button type="button" id="toTop">↑ 頂端</button></div></nav>
 
 <main class="wrap">
  <div class="board" data-pg="home">
@@ -415,6 +444,19 @@ html[data-page]:not([data-page=home]) .snsep{display:none}
   <div class="views tby" id="tBy" role="group" aria-label="分組方式"><button data-tby="people" type="button">依負責人</button><button data-tby="proj" type="button">依專案</button><button data-tby="status" type="button">依狀態</button></div>
   <div id="tList"></div>
  </section>
+ <section class="board memo" id="memo" data-pg="memo" aria-labelledby="h-mm">
+  <div class="phead">
+   <h2><span id="h-mm">記事</span> <small id="mSum"></small></h2>
+   <div class="pact">
+    <input class="f fsearch" id="mQ" type="search" placeholder="搜尋記事、清單、標籤" aria-label="搜尋記事" autocomplete="off">
+    <button class="btn" data-add="memo" type="button">＋ 詳細新增</button>
+   </div>
+  </div>
+  <div class="ptabs" id="mTabs" aria-label="記事分類"></div>
+  <form class="mnew" id="mNew"><textarea id="mIn" rows="1" maxlength="2000" aria-label="輸入記事內容"></textarea><button class="btn" id="mListBtn" type="button" aria-pressed="false" title="勾選清單">☑ 清單</button><button class="btn pri" type="submit">新增</button></form>
+  <div id="mGrid"></div>
+  <p class="fnote">勾選框直接點就能打勾；卡片「編輯」可改標題、標籤、顏色與提醒日期。清單在內容裡是每行開頭 [ ]（未完成）或 [x]（完成）。</p>
+ </section>
  <section class="board labor" id="labor" data-pg="labor" aria-labelledby="h-lb">
   <div class="phead">
    <h2><span id="h-lb">點工紀錄</span> <small id="lSum"></small></h2>
@@ -457,7 +499,7 @@ html[data-page]:not([data-page=home]) .snsep{display:none}
 </main>
 
 <footer class="wrap">
- <span>資料存在你 Google 雲端硬碟的「亞灣工作站資料」試算表，照片存在「亞灣工作站照片」資料夾；上方入口開啟各頁面（施工進度板、專案任務、點工、檔案、照片）與其他系統。</span>
+ <span>資料存在你 Google 雲端硬碟的「亞灣工作站資料」試算表，照片存在「亞灣工作站照片」資料夾；上方入口開啟各頁面（施工進度板、專案任務、記事、點工、檔案、照片）與其他系統。</span>
  <span><button id="importBtn" type="button">匯入 JSON</button> · <button id="copyBtn" type="button">複製 JSON 備份</button></span>
 </footer>
 

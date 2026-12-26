@@ -32,6 +32,10 @@
       "destination": "/index.html"
     },
     {
+      "source": "/memo",
+      "destination": "/index.html"
+    },
+    {
       "source": "/labor",
       "destination": "/index.html"
     },
