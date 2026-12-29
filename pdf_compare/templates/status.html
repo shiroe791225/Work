@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>比對進度</title>
+<style>
+body{font:16px/1.6 "Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif;color:#1d2a33;background:#f4f6f7;margin:0}
+main{max-width:640px;margin:48px auto;padding:0 20px}h1{font-size:26px;margin:0 0 12px}
+.links{display:flex;flex-wrap:wrap;gap:12px;margin:20px 0}
+a{color:#1c5f8a}.links a{padding:10px 16px;border:1px solid #1c5f8a;border-radius:6px;text-decoration:none;font-weight:600}
+.links a:first-child{background:#1c5f8a;color:#fff}.error{color:#8c1d18}[hidden]{display:none!important}
+</style>
+</head>
+<body><main>
+<h1 id="title">比對中…</h1>
+<p id="message" aria-live="polite">{{ job.message }}</p>
+<div class="links" id="links" hidden>
+  <a href="/jobs/{{ job_id }}/files/report.html">開啟報告</a>
+  <a href="/jobs/{{ job_id }}/files/report.xlsx">下載 Excel</a>
+  <a href="/jobs/{{ job_id }}/report.zip">下載完整報告(ZIP)</a>
+</div>
+<p><a href="/">比對其他檔案</a></p>
+<script>
+const $ = id => document.getElementById(id);
+async function poll() {
+  try {
+    const job = await (await fetch("/jobs/{{ job_id }}/state")).json();
+    $("message").textContent = job.message;
+    if (job.status === "done") {
+      $("title").textContent = "比對完成"; $("message").textContent = ""; $("links").hidden = false; return;
+    }
+    if (job.status === "error") {
+      $("title").textContent = "無法完成比對"; $("message").className = "error"; return;
+    }
+  } catch { $("message").textContent = "與程式失去連線，請確認視窗仍開著。"; }
+  setTimeout(poll, 800);
+}
+poll();
+</script>
+</main></body></html>
