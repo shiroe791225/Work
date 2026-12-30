@@ -102,6 +102,7 @@ li.done .tt{text-decoration:line-through;color:var(--mute)}
 .nchead button{border:0;background:none;text-decoration:underline;min-height:36px;padding:0;font-size:13.5px;color:var(--ink)}
 .ntag{display:block;width:fit-content;font-size:12px;color:var(--mute);border:1px solid var(--line);padding:0 6px;margin-bottom:3px}
 footer{display:flex;flex-wrap:wrap;gap:6px 18px;justify-content:space-between;align-items:center;font-size:13px;color:var(--mute);padding:0 0 32px}
+.ver{font-variant-numeric:tabular-nums}
 footer button{border:0;background:none;color:var(--ink);text-decoration:underline;min-height:44px;padding:0;font-size:14px}
 /* dialog */
 dialog{border:0;padding:0;width:min(520px,calc(100% - 24px));background:var(--panel);color:var(--ink);border-top:6px solid var(--rule);box-shadow:0 24px 60px rgba(0,0,0,.35)}
@@ -500,6 +501,7 @@ html[data-page]:not([data-page=home]) .snsep{display:none}
 
 <footer class="wrap">
  <span>資料存在你 Google 雲端硬碟的「亞灣工作站資料」試算表，照片存在「亞灣工作站照片」資料夾；上方入口開啟各頁面（施工進度板、專案任務、記事、點工、檔案、照片）與其他系統。</span>
+ <span class="ver">版本 v1.23 · 2026/12/30</span>
  <span><button id="importBtn" type="button">匯入 JSON</button> · <button id="copyBtn" type="button">複製 JSON 備份</button></span>
 </footer>
 
