@@ -75,8 +75,8 @@ body:not(.all) tr.same{display:none}
 </div>{% endif %}
 {% if s.images %}<div class="view"><img loading="lazy" src="{{ s.images.overlay or s.images.old or s.images.new }}" alt="{{ s.title }}"></div>{% endif %}
 {% if s.result and s.result.changed_texts %}
-<div class="wrap"><table><thead><tr><th>異動</th><th>類別</th><th>基準版</th><th>比對版</th><th>分區</th></tr></thead><tbody>
-{% for t in s.result.changed_texts %}<tr><td class="tag {{ t.kind }}">{{ t.kind }}</td><td>{{ t.category }}</td><td>{{ t.old or "—" }}</td><td>{{ t.new or "—" }}</td><td>{{ t.zone }}</td></tr>{% endfor %}
+<div class="wrap"><table><thead><tr><th>異動</th><th>類別</th><th>基準版</th><th>比對版</th><th>分區</th><th>備註</th></tr></thead><tbody>
+{% for t in s.result.changed_texts %}<tr><td class="tag {{ t.kind }}">{{ t.kind }}</td><td>{{ t.category }}</td><td>{{ t.old or "—" }}</td><td>{{ t.new or "—" }}</td><td>{{ t.zone }}</td><td>{{ t.note }}</td></tr>{% endfor %}
 </tbody></table></div>{% endif %}
 {% if s.result and s.result.moved %}<p class="soft">另有 {{ s.result.moved|length }} 處文字內容相同但位置移動，明細見 Excel「文字與尺寸差異」。</p>{% endif %}
 </div></details>

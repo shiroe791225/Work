@@ -39,8 +39,9 @@ def write_excel(report: Report, path: Path) -> None:
                                     "數量差異項", "警示數"], [36, 36, 10, 12, 16, 16, 12, 10])
     sheets = _Sheet(book, "圖面差異", ["比對版", "狀態", "基準頁", "比對頁", "圖號", "圖名", "配對依據", "差異區域數",
                                      "文字變更數", "文字移位數", "圖面不一致比例"], [28, 14, 8, 8, 14, 28, 18, 12, 12, 12, 15])
-    texts = _Sheet(book, "文字與尺寸差異", ["比對版", "基準頁", "比對頁", "圖號", "圖面分區", "異動", "類別", "基準版內容", "比對版內容"],
-                   [28, 8, 8, 14, 10, 8, 12, 45, 45])
+    texts = _Sheet(book, "文字與尺寸差異", ["比對版", "基準頁", "比對頁", "圖號", "圖面分區", "異動", "類別", "基準版內容", "比對版內容",
+                                             "備註"],
+                   [28, 8, 8, 14, 10, 8, 12, 45, 45, 40])
     quantity = _Sheet(book, "數量差異", ["比對版", "狀態", "章節", "項次", "工程項目(基準)", "工程項目(比對)", "單位(基準)",
                                        "單位(比對)", "數量(基準)", "數量(比對)", "差值", "差異%", "基準頁", "比對頁", "說明"],
                       [28, 14, 20, 8, 38, 38, 10, 10, 14, 14, 14, 10, 8, 8, 60])
@@ -61,7 +62,7 @@ def write_excel(report: Report, path: Path) -> None:
                        fill=entry.status, formats={10: "0.0%"})
             for change in result.texts if result else []:
                 texts.add([name, a.number, b.number, page.sheet_no, change.zone, change.kind, change.category,
-                           change.old, change.new], fill=change.kind)
+                           change.old, change.new, change.note], fill=change.kind)
         for diff in comp.quantities:
             a, b = diff.old, diff.new
             item = b or a

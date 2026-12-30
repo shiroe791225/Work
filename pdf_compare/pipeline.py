@@ -11,6 +11,7 @@ import cv2
 import numpy as np
 
 from .drawing import SheetResult, compare_sheet
+from .ocr import OcrEngine, OcrUnavailable, apply_ocr
 from .pairing import PagePair, pair_pages
 from .quantity import QuantityDiff, QuantityTable, SummaryRow, compare_quantities, extract_quantities, summarize
 from .reader import PdfDocument
@@ -27,6 +28,7 @@ class Options:
     manual_pairs: list[tuple[int, int]] | None = None
     drawings: bool = True
     quantities: bool = True
+    ocr: str = "auto"  # auto(只處理沒有文字層的頁面)/ all(所有頁面)/ off
 
 
 @dataclass
@@ -52,8 +54,9 @@ class SheetEntry:
             return "未比對圖面"
         if self.result.is_changed:
             return "有差異"
-        both_text = self.pair.a.has_text and self.pair.b.has_text
-        return "未發現差異" if both_text else "影像未發現差異"
+        if not (self.pair.a.has_text and self.pair.b.has_text):
+            return "影像未發現差異"
+        return "OCR 未發現差異" if self.pair.a.used_ocr or self.pair.b.used_ocr else "未發現差異"
 
 
 @dataclass
@@ -67,10 +70,11 @@ class Comparison:
     table_new: QuantityTable
     quantities: list[QuantityDiff]
     summary: list[SummaryRow]
+    notices: list[str] = field(default_factory=list)
 
     @property
     def changed_sheets(self) -> list[SheetEntry]:
-        return [s for s in self.sheets if s.status not in ("未發現差異", "影像未發現差異", "未比對圖面")]
+        return [s for s in self.sheets if s.status not in ("未發現差異", "OCR 未發現差異", "影像未發現差異", "未比對圖面")]
 
     @property
     def changed_quantities(self) -> list[QuantityDiff]:
@@ -78,7 +82,8 @@ class Comparison:
 
     @property
     def warnings(self) -> list[str]:
-        items = [f"[圖面] {s.title}:{w}" for s in self.sheets if s.result for w in s.result.warnings]
+        items = [f"[OCR] {n}" for n in self.notices]
+        items += [f"[圖面] {s.title}:{w}" for s in self.sheets if s.result for w in s.result.warnings]
         if bool(self.table_old.items) != bool(self.table_new.items):
             side = "比對版" if self.table_old.items else "基準版"
             items.append(f"[數量] 只有一份文件讀到數量表，{side}讀到 0 項；下列新增/刪除可能只是未能讀取。")
@@ -102,6 +107,19 @@ def _save_png(path: Path, image: np.ndarray) -> None:
     path.write_bytes(data.tobytes())
 
 
+def _run_ocr(documents: list[PdfDocument], options: Options, progress: Progress) -> list[str]:
+    if options.ocr == "off" or not (options.ocr == "all" or any(not p.has_text for d in documents for p in d.pages)):
+        return []
+    progress("載入 OCR 模型")
+    try:
+        engine = OcrEngine()
+    except OcrUnavailable as exc:
+        return [str(exc)]
+    for document in documents:
+        apply_ocr(document, engine, options.ocr == "all", progress)
+    return []
+
+
 def run(base: PdfDocument, others: list[PdfDocument], out_dir: str | Path, options: Options | None = None,
         progress: Progress = lambda message: None) -> Report:
     """執行比對並把 report.html / report.xlsx / images 寫入 out_dir。"""
@@ -112,6 +130,7 @@ def run(base: PdfDocument, others: list[PdfDocument], out_dir: str | Path, optio
     image_dir = out_dir / "images"
     image_dir.mkdir(parents=True, exist_ok=True)
 
+    notices = _run_ocr([base, *others], options, progress)
     empty = QuantityTable()
     if options.quantities:
         progress(f"擷取數量表：{base.name}")
@@ -145,9 +164,10 @@ def run(base: PdfDocument, others: list[PdfDocument], out_dir: str | Path, optio
             page_map = {p.a.number: p.b.number for p in pairs if p.a and p.b}
             diffs = compare_quantities(base_table.items, other_table.items, page_map, options.quantity_tolerance)
             summary = summarize(base_table.items, other_table.items)
-            comparisons.append(Comparison(base.name, other.name, sheets, base_table, other_table, diffs, summary))
+            comparisons.append(Comparison(base.name, other.name, sheets, base_table, other_table, diffs, summary,
+                                          notices))
         else:
-            comparisons.append(Comparison(base.name, other.name, sheets, empty, empty, [], []))
+            comparisons.append(Comparison(base.name, other.name, sheets, empty, empty, [], [], notices))
 
     report = Report(datetime.now(), options, comparisons)
     progress("產生報告")

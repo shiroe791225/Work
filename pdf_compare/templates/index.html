@@ -29,6 +29,7 @@ button:hover{background:#164d70}button:disabled{background:#8fa3af}
   <details><summary>進階設定</summary>
     <div class="row">
       <label>頁面配對<select name="pairing"><option value="auto">自動(圖號 → 內容)</option><option value="order">依頁序</option></select></label>
+      <label>文字辨識(OCR)<select name="ocr"><option value="auto">自動：只辨識掃描頁</option><option value="all">所有頁面(部分文字已轉線條時)</option><option value="off">停用</option></select></label>
       <label>數量容許差(%)<input type="number" name="qty_tolerance" value="0" min="0" max="100" step="any"></label>
       <label>圖面解析度(DPI)<select name="dpi"><option>100</option><option selected>150</option><option>200</option><option>300</option></select></label>
       <label>線條容許偏差(像素)<input type="number" name="pixel_tolerance" value="2" min="0" max="10"></label>

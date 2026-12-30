@@ -4,7 +4,7 @@ if not exist ".venv\Scripts\python.exe" (
   echo First run: installing packages, please wait...
   py -3 -m venv .venv || python -m venv .venv || goto :nopython
 )
-".venv\Scripts\python.exe" -c "import flask, cv2, pdfplumber, pypdfium2, openpyxl" 2>nul || ".venv\Scripts\python.exe" -m pip install -r requirements.txt || goto :failed
+".venv\Scripts\python.exe" -c "import flask, cv2, pdfplumber, pypdfium2, openpyxl, onnxruntime, rapidocr" 2>nul || ".venv\Scripts\python.exe" -m pip install -r requirements.txt || goto :failed
 ".venv\Scripts\python.exe" -m pdf_compare web
 pause
 exit /b

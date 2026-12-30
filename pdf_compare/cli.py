@@ -38,6 +38,8 @@ def build_parser() -> argparse.ArgumentParser:
     compare.add_argument("--map", type=_pairs, dest="manual", help="人工指定頁面配對，例如 1:1,2:3(僅限單一比對版)")
     compare.add_argument("--skip-drawings", action="store_true", help="不比對圖面")
     compare.add_argument("--skip-quantities", action="store_true", help="不比對數量")
+    compare.add_argument("--ocr", choices=["auto", "all", "off"], default="auto",
+                         help="auto:只辨識沒有文字層的頁面(預設);all:所有頁面；off:停用")
     compare.add_argument("--password", help="PDF 密碼(所有檔案共用)")
 
     web = commands.add_parser("web", help="啟動本機網頁介面")
@@ -68,7 +70,8 @@ def main(argv: list[str] | None = None) -> int:
 
     output = args.output or Path("output") / datetime.now().strftime("%Y%m%d-%H%M%S")
     options = Options(args.dpi, args.pixel_tolerance, args.qty_tolerance / 100, args.pair_by, args.manual,
-                      not args.skip_drawings, not args.skip_quantities)
+                      not args.skip_drawings, not args.skip_quantities,
+                      args.ocr)
     documents: list[PdfDocument] = []
     try:
         for path in [args.base, *args.others]:

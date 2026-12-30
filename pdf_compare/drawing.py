@@ -9,7 +9,7 @@ from dataclasses import dataclass, field, replace
 import cv2
 import numpy as np
 
-from .reader import MAX_PIXELS, PageInfo, PdfDocument, Segment
+from .reader import MAX_PIXELS, PageInfo, PdfDocument, Segment, loose_key
 
 INK_THRESHOLD = 225
 MAX_REGIONS = 200
@@ -37,6 +37,7 @@ class TextChange:
     new: str
     zone: str
     bbox: tuple[float, float, float, float]  # 影像像素
+    note: str = ""
 
 
 @dataclass
@@ -97,7 +98,7 @@ def compare_sheet(doc_a: PdfDocument, page_a: PageInfo, doc_b: PdfDocument, page
     height, width = max(img_a.shape[0], img_b.shape[0]), max(img_a.shape[1], img_b.shape[1])
     img_a, img_b = _pad(img_a, width, height), _pad(img_b, width, height)
 
-    img_b, warp, note = _align(img_a, img_b, tolerance)
+    img_b, warp, note = _align(img_a, img_b, tolerance, _text_anchors(page_a, page_b, scale, scale_b))
     if note:
         result.warnings.append(note)
 
@@ -117,11 +118,21 @@ def compare_sheet(doc_a: PdfDocument, page_a: PageInfo, doc_b: PdfDocument, page
     if page_a.has_text and page_b.has_text:
         to_px_a = np.array([[scale, 0, 0], [0, scale, 0]], dtype=float)
         to_px_b = warp @ np.array([[scale_b, 0, 0], [0, scale_b, 0], [0, 0, 1]], dtype=float)
-        result.texts = _compare_text(page_a.segments, page_b.segments, to_px_a, to_px_b, width, height)
+        ocr = page_a.used_ocr or page_b.used_ocr
+        result.texts = _compare_text(page_a.segments, page_b.segments, to_px_a, to_px_b, width, height, ocr)
+        if ocr and used == 0:
+            _cross_check(result.texts, removed | added)
+        for name, page in (("基準版", page_a), ("比對版", page_b)):
+            if page.used_ocr:
+                result.warnings.append(f"{name}有 {page.ocr_count} 段文字由 OCR 辨識，其中 {page.ocr_uncertain} 段存疑;"
+                                       "標註差異請對照原圖確認。")
+            if page.scanned_text:
+                result.warnings.append(f"{name}的文字層疊在整頁影像上，應為掃描軟體產生，內容可能有誤;"
+                                       "可改用「所有頁面」OCR 模式或對照原圖。")
     else:
         missing = "、".join(n for n, p in (("基準版", page_a), ("比對版", page_b)) if not p.has_text)
         result.warnings.append(
-            f"{missing}無文字層(掃描檔或文字已轉線條):僅比對影像，文字、尺寸與數量表均未比對"
+            f"{missing}沒有可比對的文字(未啟用 OCR 或辨識不到文字):僅比對影像，尺寸與標註未比對"
             + (";且影像有些微偏差，小字的數字修改可能無法偵測。" if used >= 2 else "。"))
 
     result.images = {
@@ -182,7 +193,28 @@ def _score(img_a: np.ndarray, img_b: np.ndarray, tolerance: int) -> float:
     return (np.count_nonzero(removed) + np.count_nonzero(added)) / total if total else 0.0
 
 
-def _align(img_a: np.ndarray, img_b: np.ndarray, tolerance: int) -> tuple[np.ndarray, np.ndarray, str]:
+def _text_anchors(page_a: PageInfo, page_b: PageInfo, scale_a: float, scale_b: float) -> np.ndarray | None:
+    """兩版都只出現一次的文字,其中心可作為對位基準點(B → A 的變換矩陣)。"""
+    sides = []
+    for page, scale in ((page_a, scale_a), (page_b, scale_b)):
+        centers: dict[str, list[tuple[float, float]]] = {}
+        for seg in page.segments:
+            centers.setdefault(loose_key(seg.text), []).append((seg.center[0] * scale, seg.center[1] * scale))
+        sides.append({key: found[0] for key, found in centers.items() if key and len(found) == 1})
+    common = sorted(sides[0].keys() & sides[1].keys())
+    if len(common) < 5:
+        return None
+    return _fit(np.float32([sides[1][k] for k in common]), np.float32([sides[0][k] for k in common]), 8)
+
+
+def _fit(src: np.ndarray, dst: np.ndarray, threshold: float) -> np.ndarray | None:
+    matrix, _ = cv2.estimateAffinePartial2D(src, dst, ransacReprojThreshold=threshold, maxIters=5000)
+    if matrix is None or not 0.8 < math.hypot(matrix[0, 0], matrix[1, 0]) < 1.25:
+        return None
+    return matrix
+
+
+def _align(img_a: np.ndarray, img_b: np.ndarray, tolerance: int, anchors: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray, str]:
     """將 B 對位到 A。只有明顯改善不一致比例時才套用，避免把真正的修改「修掉」。"""
     identity = np.eye(3)
     base = _score(img_a, img_b, tolerance)
@@ -190,7 +222,7 @@ def _align(img_a: np.ndarray, img_b: np.ndarray, tolerance: int) -> tuple[np.nda
         return img_b, identity, ""
 
     height, width = img_a.shape
-    candidates: list[np.ndarray] = []
+    candidates: list[np.ndarray | None] = []
 
     factor = min(1.0, 1500 / max(height, width))
     small_a = cv2.resize(255 - img_a, None, fx=factor, fy=factor, interpolation=cv2.INTER_AREA).astype(np.float32)
@@ -204,15 +236,28 @@ def _align(img_a: np.ndarray, img_b: np.ndarray, tolerance: int) -> tuple[np.nda
     kp_b, des_b = orb.detectAndCompute(img_b, None)
     if des_a is not None and des_b is not None:
         matches = cv2.BFMatcher(cv2.NORM_HAMMING, crossCheck=True).match(des_b, des_a)
+        src = np.float32([kp_b[m.queryIdx].pt for m in matches]).reshape(-1, 2)
+        dst = np.float32([kp_a[m.trainIdx].pt for m in matches]).reshape(-1, 2)
         if len(matches) >= 20:
-            src = np.float32([kp_b[m.queryIdx].pt for m in matches])
-            dst = np.float32([kp_a[m.trainIdx].pt for m in matches])
-            affine, _ = cv2.estimateAffinePartial2D(src, dst, ransacReprojThreshold=3, maxIters=5000)
-            if affine is not None and 0.8 < math.hypot(affine[0, 0], affine[1, 0]) < 1.25:
-                candidates.append(affine)
+            candidates.append(_fit(src, dst, 3))
+        if anchors is not None:
+            # 文字中心有數像素誤差;以其為初值,只取鄰近的特徵點精修(重複圖樣才不會配錯)
+            candidates.append(anchors)
+            matcher = cv2.BFMatcher(cv2.NORM_HAMMING)
+            guess = np.float32([k.pt for k in kp_b]) @ anchors[:, :2].T + anchors[:, 2]
+            points = np.float32([k.pt for k in kp_a])
+            near = (np.abs(guess[:, None, :] - points[None]).max(axis=2) < 12).astype(np.uint8)
+            pairs = [m[0] for m in matcher.knnMatch(des_b, des_a, k=1, mask=near) if m]
+            if len(pairs) >= 20:
+                candidates.append(_fit(np.float32([kp_b[m.queryIdx].pt for m in pairs]),
+                                       np.float32([kp_a[m.trainIdx].pt for m in pairs]), 2))
+    elif anchors is not None:
+        candidates.append(anchors)
 
     best_image, best_matrix, best_score = img_b, None, base * 0.8
     for matrix in candidates:
+        if matrix is None:
+            continue
         warped = cv2.warpAffine(img_b, matrix, (width, height), flags=cv2.INTER_LINEAR, borderValue=255)
         score = _score(img_a, warped, tolerance)
         if score < best_score:
@@ -319,18 +364,20 @@ class _Placed:
     y: float
     size: float
     bbox: tuple[float, float, float, float]
+    key: str
 
 
-def _place(segments: list[Segment], matrix: np.ndarray) -> list[_Placed]:
+def _place(segments: list[Segment], matrix: np.ndarray, ocr: bool) -> list[_Placed]:
     ratio = math.hypot(matrix[0, 0], matrix[1, 0])
     placed = []
     for seg in segments:
-        if not seg.key:
+        key = loose_key(seg.text) if ocr else seg.key
+        if not key:
             continue
         x0, y0, x1, y1 = seg.bbox
         points = matrix @ np.array([[x0, x1, x0, x1], [y0, y0, y1, y1], [1, 1, 1, 1]])
         box = (float(points[0].min()), float(points[1].min()), float(points[0].max()), float(points[1].max()))
-        placed.append(_Placed(seg, (box[0] + box[2]) / 2, (box[1] + box[3]) / 2, seg.size * ratio, box))
+        placed.append(_Placed(seg, (box[0] + box[2]) / 2, (box[1] + box[3]) / 2, seg.size * ratio, box, key))
     return placed
 
 
@@ -365,7 +412,7 @@ def _group_moves(pa: list[_Placed], pb: list[_Placed], same: list[tuple[float, i
             votes.setdefault(key, []).append((cost, i, j))
     for group in sorted(votes.values(), key=lambda g: (-len(g), g[0][0])):
         group = [g for g in group if g[1] in left and g[2] in right]
-        if len(group) >= 3 and len({pa[i].seg.key for _, i, _ in group}) >= 2:
+        if len(group) >= 3 and len({pa[i].key for _, i, _ in group}) >= 2:
             yield from _greedy(group, left, right)
 
 
@@ -392,29 +439,64 @@ def _greedy(items: list[tuple[float, int, int]], left: set[int], right: set[int]
             yield cost, i, j
 
 
+def _match_splits(whole: list[_Placed], parts: list[_Placed], left: set[int], right: set[int]) -> None:
+    for i in sorted(left):
+        x0, y0, x1, y1 = whole[i].bbox
+        margin = 0.5 * whole[i].size
+        inside = [j for j in right
+                  if x0 - margin <= parts[j].x <= x1 + margin and y0 - margin <= parts[j].y <= y1 + margin]
+        if len(inside) < 2:
+            continue
+        if x1 - x0 >= y1 - y0:
+            inside.sort(key=lambda j: parts[j].x)
+        else:
+            inside.sort(key=lambda j: -parts[j].y)  # 直向標註由下往上讀
+        if "".join(parts[j].key for j in inside) == whole[i].key:
+            left.discard(i)
+            right.difference_update(inside)
+
+
+def _cross_check(changes: list[TextChange], difference: np.ndarray) -> None:
+    """OCR 說文字不同、影像卻逐像素相同 → 讀錯。只加註，不刪除。
+
+    僅適用容差 0:掃描圖需放寬容差，「30→35」這類真正的修改也會看不出影像差異。
+    """
+    for change in changes:
+        if not change.note or change.kind == "移位":
+            continue
+        x0, y0, x1, y1 = (max(int(v), 0) for v in change.bbox)
+        if not difference[y0:y1 + 1, x0:x1 + 1].any():
+            change.note += ",該處兩版影像相同，應為辨識誤差"
+
+
 def _compare_text(segs_a: list[Segment], segs_b: list[Segment], matrix_a: np.ndarray, matrix_b: np.ndarray,
-                  width: int, height: int) -> list[TextChange]:
-    pa, pb = _place(segs_a, matrix_a), _place(segs_b, matrix_b)
+                  width: int, height: int, ocr: bool = False) -> list[TextChange]:
+    pa, pb = _place(segs_a, matrix_a, ocr), _place(segs_b, matrix_b, ocr)
     left, right = set(range(len(pa))), set(range(len(pb)))
     by_key: dict[str, list[int]] = {}
     for j, item in enumerate(pb):
-        by_key.setdefault(item.seg.key, []).append(j)
+        by_key.setdefault(item.key, []).append(j)
 
     changes: list[TextChange] = []
 
     def add(kind: str, old: _Placed | None, new: _Placed | None) -> None:
         place = new or old
-        texts = [p.seg.key for p in (old, new) if p]
+        texts = [p.key for p in (old, new) if p]
         changes.append(TextChange(kind, categorize(*texts), old.seg.text if old else "", new.seg.text if new else "",
-                                  zone_of(place.x, place.y, width, height), place.bbox))
+                                  zone_of(place.x, place.y, width, height), place.bbox,
+                                  "OCR 存疑" if any(p.seg.uncertain for p in (old, new) if p)
+                                  else "OCR" if any(p.seg.ocr for p in (old, new) if p) else ""))
 
     # 1) 同文字且位置相同 → 未變更
     same = [
         (math.hypot(item.x - pb[j].x, item.y - pb[j].y), i, j)
-        for i, item in enumerate(pa) for j in by_key.get(item.seg.key, [])
+        for i, item in enumerate(pa) for j in by_key.get(item.key, [])
     ]
     near = [(d, i, j) for d, i, j in same if d <= max(pa[i].size, 3)]
     matched = [(i, j) for _, i, j in _greedy(near, left, right)]
+    if ocr:  # OCR 的斷句可能與另一版不同，先排除「拆開/合併後內容相同」者
+        _match_splits(pa, pb, left, right)
+        _match_splits(pb, pa, right, left)
     # 2) 整組平移 → 移位
     for _, i, j in _group_moves(pa, pb, same, left, right):
         matched.append((i, j))
@@ -423,7 +505,7 @@ def _compare_text(segs_a: list[Segment], segs_b: list[Segment], matrix_a: np.nda
     moved = _follow_neighbours(pa, pb, matched, left)
     # 3) 原位置文字不同 → 修改(先於單一移位判斷，避免 25→30 被別處的 25 吸走)
     for _, i, j in _greedy(_nearby(moved, pb, left, right, 0, 2), left, right):
-        add("移位" if pa[i].seg.key == pb[j].seg.key else "修改", pa[i], pb[j])
+        add("移位" if pa[i].key == pb[j].key else "修改", pa[i], pb[j])
     # 4) 同文字但位置不同 → 移位
     for _, i, j in _greedy([s for s in same if s[1] in left and s[2] in right], left, right):
         add("移位", pa[i], pb[j])

@@ -14,7 +14,7 @@ from difflib import SequenceMatcher
 
 import pdfplumber
 
-from .reader import Box, PageInfo, PdfDocument, Segment, normalize
+from .reader import Box, Char, PageInfo, PdfDocument, Segment, loose_key, normalize
 
 # 表頭欄位辨識；比對前已去空白、轉半形大寫
 _HEADERS: list[tuple[str, re.Pattern]] = [
@@ -49,10 +49,12 @@ class QuantityItem:
     raw: dict[str, str]
     section: str = ""
     primary: str = ""  # 主要數量欄名
+    ocr: bool = False
+    doubts: list[str] = field(default_factory=list)  # OCR 存疑之處
 
     @property
     def name_key(self) -> str:
-        return normalize(self.name)
+        return loose_key(self.name)
 
     @property
     def unit_key(self) -> str:
@@ -130,6 +132,18 @@ def parse_number(text: str) -> float | None:
 # ---- 擷取 ----
 
 
+class _Cell(str):
+    """儲存格文字；uncertain 表示含 OCR 存疑的字。"""
+
+    uncertain = False
+
+    @classmethod
+    def of(cls, text: str, uncertain: bool) -> "_Cell":
+        cell = cls(text)
+        cell.uncertain = uncertain
+        return cell
+
+
 @dataclass
 class _Columns:
     roles: list[str]
@@ -170,6 +184,8 @@ def extract_quantities(doc: PdfDocument) -> QuantityTable:
                 found_text, section = _read_borderless(info, columns, continued, section if continued else "", result)
                 if found_text:
                     columns, header_found = found_text, True
+            if info.used_ocr:
+                _review_ocr(result, before, info.number, columns)
             if len(result.items) > before:
                 last_page = info.index
             elif header_found:
@@ -184,12 +200,18 @@ def _ruled_tables(page, info: PageInfo) -> list[list[list[str]]]:
     """有框線表格。pdfplumber 只用來找格線；文字一律取自 pdfium,
     因為部分中文字型(未內嵌 ToUnicode)用 pdfminer 會解成錯字。"""
     ox, oy = page.cropbox[0], page.cropbox[1]
+    chars = info.layout.chars if info.layout else info.chars
+    if info.layout:
+        found = _tables_from_lines(page, info.layout.lines, ox, oy)
+    else:
+        found = page.find_tables()
     tables = []
-    for table in page.find_tables():
+    for table in found:
         x0, y0, x1, y1 = table.bbox
         inside = [
-            (char, box) for char, box in info.chars
-            if x0 - ox <= (box[0] + box[2]) / 2 <= x1 - ox and y0 - oy <= (box[1] + box[3]) / 2 <= y1 - oy
+            char for char in chars
+            if x0 - ox <= (char.box[0] + char.box[2]) / 2 <= x1 - ox
+            and y0 - oy <= (char.box[1] + char.box[3]) / 2 <= y1 - oy
         ]
         tables.append([
             [_cell_text(inside, (c[0] - ox, c[1] - oy, c[2] - ox, c[3] - oy)) if c else "" for c in row.cells]
@@ -198,18 +220,55 @@ def _ruled_tables(page, info: PageInfo) -> list[list[list[str]]]:
     return tables
 
 
-def _cell_text(chars: list[tuple[str, Box]], cell: Box) -> str:
+def _tables_from_lines(page, lines: list[Box], ox: float, oy: float) -> list:
+    """OCR 頁面：以影像偵測到的格線重建表格。"""
+    vertical, horizontal = [], []
+    for x0, y0, x1, y1 in lines:
+        edge = {"x0": x0 + ox, "x1": x1 + ox, "top": y0 + oy, "bottom": y1 + oy, "width": x1 - x0,
+                "height": y1 - y0, "object_type": "line"}
+        (vertical if x0 == x1 else horizontal).append({**edge, "orientation": "v" if x0 == x1 else "h"})
+    if len(vertical) < 2 or len(horizontal) < 2:
+        return []
+    return page.find_tables({
+        "vertical_strategy": "explicit", "horizontal_strategy": "explicit",
+        "explicit_vertical_lines": vertical, "explicit_horizontal_lines": horizontal,
+        "snap_tolerance": 3, "join_tolerance": 5, "intersection_tolerance": 5,
+    })
+
+
+def _review_ocr(result: QuantityTable, start: int, page: int, columns: _Columns | None) -> None:
+    """標記 OCR 讀出的項目，並以「數量×單價=複價」反查讀錯的數字。"""
+    items = result.items[start:]
+    if not items:
+        return
+    label = {role: name for role, name in zip(columns.roles, columns.labels)} if columns else {}
+    for item in items:
+        item.ocr = True
+        price, amount = (item.values.get(label.get(role, "")) for role in ("unit_price", "amount"))
+        if None not in (item.quantity, price, amount):
+            if abs(item.quantity * price - amount) > max(1.0, 0.005 * abs(amount)):
+                item.doubts.append("數量×單價≠複價")
+    doubtful = [i for i in items if i.doubts]
+    text = f"第 {page} 頁數量表由 OCR 讀取，共 {len(items)} 項"
+    if doubtful:
+        text += f",其中 {len(doubtful)} 項存疑:" + "、".join(f"{i.name}({'/'.join(i.doubts)})" for i in doubtful)
+    result.warnings.append(text + "。數量請對照原圖抽核。")
+
+
+def _cell_text(chars: list[Char], cell: Box) -> str:
     text = ""
+    uncertain = False
     previous: Box | None = None
-    for char, box in chars:
+    for char, box, doubt in chars:
         cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
         if not (cell[0] <= cx < cell[2] and cell[1] <= cy < cell[3]):
             continue
         if previous and box[0] < previous[0] and box[1] > previous[1]:
             text += "\n"
         text += char
+        uncertain |= doubt
         previous = box
-    return text.strip()
+    return _Cell.of(text.strip(), uncertain)
 
 
 def _classify(cell: str) -> str:
@@ -291,7 +350,9 @@ def _read_rows(rows: list[list[str]], columns: _Columns, page: int, section: str
             elif not unread:
                 result.warnings.append(f"第 {page} 頁「{name}」沒有數量，未納入比對。")
             continue
-        result.items.append(QuantityItem(page, item_no, name, unit, values, raw, section, columns.primary))
+        doubts = [label for label, cell in zip(columns.labels, cells) if label and getattr(cell, "uncertain", False)]
+        result.items.append(QuantityItem(page, item_no, name, unit, values, raw, section, columns.primary,
+                                         doubts=doubts))
     return section
 
 
@@ -299,7 +360,7 @@ def _read_borderless(info: PageInfo, previous: _Columns | None, continued: bool,
                      result: QuantityTable) -> tuple[_Columns | None, str]:
     """無框線表格：以表頭文字的水平位置推定欄位範圍。"""
     number = info.number
-    lines = _group_lines(info.segments)
+    lines = _group_lines(info.layout.segments if info.layout else info.segments)
     columns: _Columns | None = previous if continued and previous and previous.edges else None
     start = 0
     for i, line in enumerate(lines):
@@ -317,12 +378,14 @@ def _read_borderless(info: PageInfo, previous: _Columns | None, continued: bool,
         cells = [""] * len(columns.roles)
         for word in line:
             index = _column_of(word, columns)
-            cells[index] = f"{cells[index]} {word.text}".strip()
+            doubt = word.uncertain or getattr(cells[index], "uncertain", False)
+            cells[index] = _Cell.of(f"{cells[index]} {word.text}".strip(), doubt)
         filled = {columns.roles[i] for i, c in enumerate(cells) if c}
         name_index = columns.roles.index("name") if "name" in columns.roles else -1
         # 只有名稱、沒有項次的列視為上一列名稱換行
         if rows and filled == {"name"} and name_index >= 0 and not _TOTAL.search(normalize(cells[name_index])):
-            rows[-1][name_index] += cells[name_index]
+            above, below = rows[-1][name_index], cells[name_index]
+            rows[-1][name_index] = _Cell.of(above + below, any(getattr(c, "uncertain", False) for c in (above, below)))
             continue
         rows.append(cells)
     before = len(result.items)
@@ -424,14 +487,18 @@ def compare_quantities(old: list[QuantityItem], new: list[QuantityItem],
                 fuzzy.append((ratio * 10 + context(a, b) / 10, i, j))
     assign(fuzzy)
 
-    diffs = [_diff(old[i], new[pairs[i]], tolerance) if i in pairs else QuantityDiff("刪除", old[i], None)
+    def alone(status: str, a: QuantityItem | None, b: QuantityItem | None) -> QuantityDiff:
+        doubts = (a or b).doubts
+        return QuantityDiff(status, a, b, [f"OCR 存疑：{'、'.join(doubts)}"] if doubts else [])
+
+    diffs = [_diff(old[i], new[pairs[i]], tolerance) if i in pairs else alone("刪除", old[i], None)
              for i in range(len(old))]
-    diffs += [QuantityDiff("新增", None, new[j]) for j in sorted(right)]
+    diffs += [alone("新增", None, new[j]) for j in sorted(right)]
     return diffs
 
 
 def _diff(a: QuantityItem, b: QuantityItem, tolerance: float) -> QuantityDiff:
-    notes = []
+    notes = [f"{side} OCR 存疑：{'、'.join(item.doubts)}" for side, item in (("基準版", a), ("比對版", b)) if item.doubts]
     renamed = a.name_key != b.name_key
     if renamed:
         reason = "規格數字不同" if _digits(a.name_key) != _digits(b.name_key) else "文字不同"

@@ -2,6 +2,7 @@ import io
 import re
 import time
 
+import numpy as np
 import openpyxl
 import pytest
 from PIL import Image
@@ -12,7 +13,7 @@ from reportlab.pdfgen import canvas
 from pdf_compare.cli import main
 from pdf_compare.pipeline import Options, run
 from pdf_compare.quantity import QuantityItem, compare_quantities, extract_quantities, parse_number, summarize
-from pdf_compare.reader import PdfDocument, PdfReadError
+from pdf_compare.reader import PdfDocument, PdfReadError, Segment
 from pdf_compare.webapp import create_app
 from tools import make_samples as samples
 
@@ -101,15 +102,15 @@ def test_half_size_print_is_scaled(tmp_path):
     assert any("圖幅尺寸不同" in w for w in result.warnings)
 
 
-def test_scan_is_aligned_and_flagged_as_image_only(tmp_path):
+def test_scan_without_ocr_is_flagged_as_image_only(tmp_path):
     one_sheet(tmp_path / "a.pdf")
     one_sheet(tmp_path / "b.pdf", haunch=False)
     rasterize(tmp_path / "b.pdf", tmp_path / "scan.pdf", angle=0.4, shift=(14, -9))
-    comp = compare(tmp_path / "a.pdf", tmp_path / "scan.pdf", tmp_path / "o")
+    comp = compare(tmp_path / "a.pdf", tmp_path / "scan.pdf", tmp_path / "o", ocr="off")
     result = comp.sheets[0].result
     assert [r.kind for r in result.regions] == ["刪除", "刪除"]
     assert any("自動對位" in w for w in result.warnings)
-    assert any("比對版無文字層" in w for w in result.warnings)
+    assert any("比對版沒有可比對的文字" in w for w in result.warnings)
 
 
 def test_outlined_text_change_is_visible_in_image_diff(tmp_path):
@@ -117,7 +118,7 @@ def test_outlined_text_change_is_visible_in_image_diff(tmp_path):
     for name, wall in (("a", "30"), ("b", "35")):
         one_sheet(tmp_path / f"{name}.pdf", wall=wall)
         rasterize(tmp_path / f"{name}.pdf", tmp_path / f"{name}_img.pdf")
-    result = compare(tmp_path / "a_img.pdf", tmp_path / "b_img.pdf", tmp_path / "o").sheets[0].result
+    result = compare(tmp_path / "a_img.pdf", tmp_path / "b_img.pdf", tmp_path / "o", ocr="off").sheets[0].result
     assert len(result.regions) == 1
 
 
@@ -281,3 +282,26 @@ def test_web_flow(drawings, tmp_path):
     assert client.get(url + "/report.zip").data[:2] == b"PK"
     assert client.get(url + "/files/../../secret").status_code == 404
     assert submit(b"x", b"y")[1]["status"] == "error"
+
+
+def test_repetitive_scan_is_aligned_by_text_positions(tmp_path):
+    """重複圖樣會讓影像特徵點配錯,需靠文字位置對位。"""
+    from pdf_compare.drawing import compare_sheet
+
+    c = canvas.Canvas(str(tmp_path / "a.pdf"), pagesize=landscape(A3))
+    for i in range(140):
+        x, y = 50 + i % 14 * 80, 50 + i // 14 * 75
+        c.drawString(x, y, str(1000 + i * 37))
+        c.rect(x, y + 14, 50, 40)
+    c.save()
+    rasterize(tmp_path / "a.pdf", tmp_path / "scan.pdf", angle=0.5)
+    with PdfDocument(tmp_path / "a.pdf") as a, PdfDocument(tmp_path / "scan.pdf") as b:
+        # 以已知旋轉推得文字位置,代替 OCR 結果
+        page, angle = b.pages[0], np.radians(-0.5)
+        for seg in a.pages[0].segments:
+            dx, dy = seg.center[0] - a.pages[0].width / 2, seg.center[1] - a.pages[0].height / 2
+            x = page.width / 2 + dx * np.cos(angle) - dy * np.sin(angle)
+            y = page.height / 2 + dx * np.sin(angle) + dy * np.cos(angle)
+            page.segments.append(Segment(seg.text, (x - 12, y - 5, x + 12, y + 5), seg.size, ocr=True))
+        result = compare_sheet(a, a.pages[0], b, page)
+    assert result.mismatch < 0.02 and not result.texts

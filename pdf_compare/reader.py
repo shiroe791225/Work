@@ -12,10 +12,14 @@ import statistics
 import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING, NamedTuple
 
 import numpy as np
 import pypdfium2 as pdfium
 import pypdfium2.raw as pdfium_c
+
+if TYPE_CHECKING:
+    from .ocr import Layout
 
 # 單頁渲染的像素上限；超大圖幅會自動降低 DPI,避免耗盡記憶體。
 MAX_PIXELS = 40_000_000
@@ -30,6 +34,12 @@ class PdfReadError(Exception):
     """PDF 無法開啟；訊息可直接顯示給使用者。"""
 
 
+class Char(NamedTuple):
+    text: str  # 前有空白者帶前導空白
+    box: Box
+    uncertain: bool = False
+
+
 @dataclass
 class Segment:
     """一段連續文字。bbox 為 (x0, y0, x1, y1)。"""
@@ -37,6 +47,9 @@ class Segment:
     text: str
     bbox: Box
     size: float  # 字高
+    ocr: bool = False
+    uncertain: bool = False  # OCR 結果存疑
+    vertical: bool = False
 
     @property
     def key(self) -> str:
@@ -54,9 +67,13 @@ class PageInfo:
     width: float
     height: float
     segments: list[Segment] = field(default_factory=list)
-    chars: list[tuple[str, Box]] = field(default_factory=list, repr=False)  # 前有空白者帶前導空白
+    chars: list[Char] = field(default_factory=list, repr=False)
     sheet_no: str = ""
     sheet_name: str = ""
+    layout: Layout | None = field(default=None, repr=False)  # 經 OCR 的頁面才有
+    ocr_count: int = 0
+    ocr_uncertain: int = 0
+    scanned_text: bool = False  # 文字層疊在整頁影像上(掃描軟體產生)
 
     @property
     def number(self) -> int:
@@ -65,6 +82,10 @@ class PageInfo:
     @property
     def has_text(self) -> bool:
         return sum(len(s.key) for s in self.segments) >= MIN_TEXT_CHARS
+
+    @property
+    def used_ocr(self) -> bool:
+        return self.ocr_count > 0
 
     @property
     def label(self) -> str:
@@ -82,7 +103,13 @@ def normalize(text: str) -> str:
     text = re.sub(r"[‐‑‒–—−]", "-", text)
     text = re.sub(r"[×✕]", "x", text)
     text = re.sub(r"[∅⌀ø]", "Ø", text)
+    text = re.sub(r"[′’‘`´]", "'", text)
     return re.sub(r"\s+", "", text).upper()
+
+
+def loose_key(text: str) -> str:
+    """OCR 比對用:再忽略撇號與句讀(數字之間的小數點、逗號、比例號保留)。"""
+    return re.sub(r"'|(?<!\d)[.,:;。、·]|[.,:;。、·](?!\d)", "", normalize(text))
 
 
 class PdfDocument:
@@ -137,11 +164,20 @@ class PdfDocument:
                 info.segments, info.chars = _extract_text(textpage, _display_matrix(page, width, height))
             finally:
                 textpage.close()
+            info.scanned_text = info.has_text and _is_page_image(page, width, height)
         finally:
             page.close()
         info.sheet_no = find_sheet_no(info)
-        info.sheet_name = _find_labeled(info, _NAME_LABEL, lambda v: 2 <= len(v) <= 40)
+        info.sheet_name = find_sheet_name(info)
         return info
+
+
+def _is_page_image(page, width: float, height: float) -> bool:
+    for image in page.get_objects(filter=[pdfium_c.FPDF_PAGEOBJ_IMAGE], max_depth=2):
+        x0, y0, x1, y1 = image.get_bounds()
+        if (x1 - x0) * (y1 - y0) > 0.8 * width * height:
+            return True
+    return False
 
 
 def _display_matrix(page, width: float, height: float) -> np.ndarray:
@@ -160,13 +196,13 @@ def _display_matrix(page, width: float, height: float) -> np.ndarray:
     return np.array([[(ax - ox) / 1000, (bx - ox) / 1000, ox], [(ay - oy) / 1000, (by - oy) / 1000, oy]])
 
 
-def _extract_text(textpage, matrix: np.ndarray) -> tuple[list[Segment], list[tuple[str, Box]]]:
+def _extract_text(textpage, matrix: np.ndarray) -> tuple[list[Segment], list[Char]]:
     raw = textpage.raw
     count = pdfium_c.FPDFText_CountChars(raw)
     left, right, bottom, top = (ctypes.c_double() for _ in range(4))
 
     segments: list[Segment] = []
-    page_chars: list[tuple[str, Box]] = []
+    page_chars: list[Char] = []
     chars: list[tuple[str, Box]] = []
     pending_space = False
     high_surrogate = 0
@@ -223,7 +259,7 @@ def _extract_text(textpage, matrix: np.ndarray) -> tuple[list[Segment], list[tup
             elif pending_space:
                 chars.append((" ", box))
         chars.append((char, box))
-        page_chars.append((f" {char}" if pending_space else char, box))
+        page_chars.append(Char(f" {char}" if pending_space else char, box))
         pending_space = False
     flush()
     return segments, page_chars
@@ -276,3 +312,7 @@ def _find_labeled(page: PageInfo, label: re.Pattern, accept) -> str:
 
 def find_sheet_no(page: PageInfo) -> str:
     return _find_labeled(page, _NO_LABEL, _is_sheet_no)
+
+
+def find_sheet_name(page: PageInfo) -> str:
+    return _find_labeled(page, _NAME_LABEL, lambda v: 2 <= len(v) <= 40)

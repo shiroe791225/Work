@@ -78,9 +78,10 @@ def create_app(output_root: str | Path = "output") -> Flask:
                 pixel_tolerance=int(request.form.get("pixel_tolerance", 2)),
                 quantity_tolerance=float(request.form.get("qty_tolerance") or 0) / 100,
                 pairing="order" if request.form.get("pairing") == "order" else "auto",
+                ocr=request.form.get("ocr", "auto"),
             )
             if not (50 <= options.dpi <= 600 and 0 <= options.pixel_tolerance <= 10
-                    and 0 <= options.quantity_tolerance <= 1):
+                    and 0 <= options.quantity_tolerance <= 1 and options.ocr in ("auto", "all", "off")):
                 raise ValueError
         except ValueError:
             return render_template("index.html", error="參數格式不正確。"), 400
