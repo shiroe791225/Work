@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDF 比對報告</title>
+<style>
+:root{--ink:#1d2a33;--soft:#52626d;--line:#d5dde1;--red:#c62828;--blue:#0f62a8}
+*{box-sizing:border-box}
+body{font:15px/1.55 "Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif;color:var(--ink);background:#fff;margin:0}
+main{max-width:1280px;margin:0 auto;padding:28px 20px 80px}
+h1{font-size:26px;margin:0}h2{font-size:21px;margin:44px 0 10px;border-top:2px solid var(--ink);padding-top:20px;overflow-wrap:anywhere}
+h3{font-size:17px;margin:28px 0 8px}.soft{color:var(--soft)}p{margin:6px 0}
+.wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{border-bottom:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+th{white-space:nowrap;background:#eef2f4;font-size:13px}td.n,th.n{text-align:right;white-space:nowrap}
+.tag{white-space:nowrap;font-weight:600}.新增,.新增頁{color:var(--blue)}.刪除,.刪除頁{color:var(--red)}
+.warn{background:#fff6dd;border:1px solid #ecd9a0;border-radius:6px;padding:10px 16px;margin:14px 0}.warn ul{margin:6px 0;padding-left:20px}
+details.sheet{border:1px solid var(--line);border-radius:6px;margin:10px 0}
+details.sheet>summary{cursor:pointer;padding:10px 14px;display:flex;flex-wrap:wrap;gap:4px 18px}
+details.sheet>summary b{flex:1 1 320px}details.sheet>div{padding:0 14px 14px}
+.tabs{display:flex;gap:6px;margin:8px 0}.tabs button{font:inherit;padding:5px 14px;border:1px solid #aebbc2;border-radius:6px;background:#fff;color:inherit;cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--ink);color:#fff}
+.view{border:1px solid var(--line);overflow:auto;max-height:80vh}.view img{display:block;width:100%;cursor:zoom-in}.view.full img{width:auto;max-width:none;cursor:zoom-out}
+.legend i{display:inline-block;width:18px;height:4px;vertical-align:middle;margin:0 5px 0 12px}
+label.toggle{display:inline-block;margin:6px 0}
+body:not(.all) tr.same{display:none}
+@media print{.tabs,.toggle{display:none}.view{max-height:none;overflow:visible}}
+</style>
+</head>
+<body><main>
+<h1>PDF 比對報告</h1>
+<p class="soft">產生時間 {{ report.created.strftime("%Y-%m-%d %H:%M") }}。本報告為輔助檢查，不能取代圖說與數量的專業審查；「未發現差異」僅代表工具未偵測到。</p>
+
+{% for comp in report.comparisons %}
+<h2>{{ comp.base_name }} → {{ comp.other_name }}</h2>
+<p>圖面 {{ comp.sheets|length }} 組，其中 <b>{{ comp.changed_sheets|length }}</b> 組有差異或無對應頁。
+{% if not report.options.quantities %}數量未比對(已停用)。{% elif not comp.quantities %}兩份文件都沒有讀到數量表，<b>數量未比對</b>。{% else %}數量表讀到基準版 {{ comp.table_old.items|length }} 項、比對版 {{ comp.table_new.items|length }} 項，<b>{{ comp.changed_quantities|length }}</b> 項有差異。{% endif %}</p>
+
+{% if comp.warnings %}
+<div class="warn"><b>需人工確認({{ comp.warnings|length }})</b><ul>{% for w in comp.warnings %}<li>{{ w }}</li>{% endfor %}</ul></div>
+{% endif %}
+
+{% if report.options.quantities %}
+<h3>數量差異</h3>
+{% if comp.quantities %}
+<label class="toggle"><input type="checkbox" onchange="document.body.classList.toggle('all',this.checked);document.querySelectorAll('.toggle input').forEach(e=>e.checked=this.checked)"> 顯示相同項目</label>
+<div class="wrap"><table>
+<thead><tr><th>狀態</th><th>項次</th><th>工程項目</th><th>單位</th><th class="n">基準數量</th><th class="n">比對數量</th><th class="n">差值</th><th class="n">差異%</th><th>頁次</th><th>說明</th></tr></thead>
+<tbody>
+{% for d in comp.quantities %}{% set item = d.new or d.old %}
+<tr{% if d.status == "相同" %} class="same"{% endif %}>
+<td class="tag {{ d.status }}">{{ d.status }}</td><td>{{ item.item_no }}</td>
+<td>{% if d.old and d.new and d.old.name_key != d.new.name_key %}<del>{{ d.old.name }}</del><br>{{ d.new.name }}{% else %}{{ item.name }}{% endif %}{% if item.section %}<br><span class="soft">{{ item.section }}</span>{% endif %}</td>
+<td>{{ item.unit }}</td>
+<td class="n">{{ d.old.quantity|num if d.old else "—" }}</td><td class="n">{{ d.new.quantity|num if d.new else "—" }}</td>
+<td class="n">{% if d.delta is not none %}{{ "+" if d.delta > 0 }}{{ d.delta|num }}{% endif %}</td>
+<td class="n">{% if d.percent %}{{ "%+.1f%%"|format(d.percent * 100) }}{% endif %}</td>
+<td>{{ d.old.page if d.old else "—" }} → {{ d.new.page if d.new else "—" }}</td><td>{{ d.notes|join(";") }}</td></tr>
+{% endfor %}
+</tbody></table></div>
+{% if not comp.changed_quantities %}<p>讀到的項目數量均相同。</p>{% endif %}
+{% else %}<p>沒有可辨識的數量表。</p>{% endif %}
+{% endif %}
+
+<h3>圖面差異</h3>
+{% if report.options.drawings %}<p class="legend soft"><i style="background:#dc2828;margin-left:0"></i>基準版有、比對版無<i style="background:#146ed2"></i>比對版新增<i style="background:#a5a5a5"></i>兩版相同<br>橘框編號為差異區域，紫框為僅由文字比對出的異動。分區：橫向 1–8 由左至右、縱向 A–F 由上至下。點圖可放大至原始解析度。</p>{% endif %}
+{% for s in comp.sheets %}
+<details class="sheet"{% if s.status == "有差異" and comp.changed_sheets|length <= 3 %} open{% endif %}>
+<summary><b>{{ s.title }}</b><span class="tag {{ s.status }}">{{ s.status }}</span>
+{% if s.result %}<span>差異區域 {{ s.result.regions|length }}</span><span>文字變更 {{ s.result.changed_texts|length }}</span>{% endif %}
+<span class="soft">{{ s.pair.basis }}</span></summary>
+<div>
+{% if s.images|length > 1 %}<div class="tabs">
+{% for key, name in [("overlay","疊圖"),("old","基準版"),("new","比對版")] %}<button type="button" data-src="{{ s.images[key] }}" aria-pressed="{{ 'true' if key == 'overlay' else 'false' }}">{{ name }}</button>{% endfor %}
+</div>{% endif %}
+{% if s.images %}<div class="view"><img loading="lazy" src="{{ s.images.overlay or s.images.old or s.images.new }}" alt="{{ s.title }}"></div>{% endif %}
+{% if s.result and s.result.changed_texts %}
+<div class="wrap"><table><thead><tr><th>異動</th><th>類別</th><th>基準版</th><th>比對版</th><th>分區</th><th>備註</th></tr></thead><tbody>
+{% for t in s.result.changed_texts %}<tr><td class="tag {{ t.kind }}">{{ t.kind }}</td><td>{{ t.category }}</td><td>{{ t.old or "—" }}</td><td>{{ t.new or "—" }}</td><td>{{ t.zone }}</td><td>{{ t.note }}</td></tr>{% endfor %}
+</tbody></table></div>{% endif %}
+{% if s.result and s.result.moved %}<p class="soft">另有 {{ s.result.moved|length }} 處文字內容相同但位置移動，明細見 Excel「文字與尺寸差異」。</p>{% endif %}
+</div></details>
+{% endfor %}
+{% endfor %}
+</main>
+<script>
+document.addEventListener("click", e => {
+  const button = e.target.closest(".tabs button");
+  if (button) {
+    for (const b of button.parentNode.children) b.setAttribute("aria-pressed", b === button);
+    button.closest("details").querySelector(".view img").src = button.dataset.src;
+  }
+  const image = e.target.closest(".view img");
+  if (image) {
+    const view = image.parentNode, box = image.getBoundingClientRect();
+    const fx = (e.clientX - box.left) / box.width, fy = (e.clientY - box.top) / box.height;
+    view.classList.toggle("full");
+    view.scrollLeft = fx * image.offsetWidth - view.clientWidth / 2;
+    view.scrollTop = fy * image.offsetHeight - view.clientHeight / 2;
+  }
+});
+</script>
+</body></html>
